@@ -228,31 +228,34 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
     // environment, so methods are dispatched exactly as order() finds them.
     SEXP call = PROTECT(lang2(install("xtfrm"), vec));
     SEXP xf = PROTECT(eval(call, R_BaseNamespace));
-    if ((UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP) &&
-        XLENGTH(xf) == len1) {
-      // The xtfrm result is the sort key. Drop its class on a shallow copy so
-      // the radix fallback does not apply xtfrm a second time.
-      if (getAttrib(xf, R_ClassSymbol) != R_NilValue) {
-        SEXP plain = PROTECT(shallow_duplicate(xf));
-        setAttrib(plain, R_ClassSymbol, R_NilValue);
-        vec = plain;
-        nprotect = 3;
-      } else {
-        vec = xf;
-        nprotect = 2;
-      }
-      tvec = UTYPEOF(vec);
-      vhasna = true; // order() always places missing values last
-    } else {
-      const bool wrong_len = XLENGTH(xf) != len1;
+    const bool wrong_len = XLENGTH(xf) != len1;
+    const bool numeric = UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP;
+    if (wrong_len || (!numeric && len1 > INT_MAX)) {
       UNPROTECT(2);
       if (len1 > INT_MAX) {
         error("Classed long vectors are not supported by 'topn()'.");
       }
-      if (wrong_len) {
-        error("xtfrm() must return a vector with the same length as 'vec'.");
-      }
-      return topnRadix(vec, len0, dcr);
+      error("xtfrm() must return a vector with the same length as 'vec'.");
+    }
+    // The xtfrm result is the sort key. Drop its class on a shallow copy so
+    // the radix fallback does not apply xtfrm a second time.
+    if (getAttrib(xf, R_ClassSymbol) != R_NilValue) {
+      SEXP plain = PROTECT(shallow_duplicate(xf));
+      setAttrib(plain, R_ClassSymbol, R_NilValue);
+      xf = plain;
+      nprotect = 3;
+    } else {
+      nprotect = 2;
+    }
+    if (numeric) {
+      vec = xf;
+      tvec = UTYPEOF(vec);
+      vhasna = true; // order() always places missing values last
+    } else {
+      // Pass the key itself: order() would otherwise apply xtfrm a second time.
+      SEXP ans = topnRadix(xf, len0, dcr);
+      UNPROTECT(nprotect);
+      return ans;
     }
   }
   // len1 > INT_MAX: ans is INTSXP and cannot hold indices into a long vector;

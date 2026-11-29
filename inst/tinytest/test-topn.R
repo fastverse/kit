@@ -505,7 +505,10 @@ local({
   assign("xtfrm.kit_topn_dropna",
          function(x) unclass(x)[!is.na(unclass(x))], envir = globalenv())
   assign("xtfrm.kit_topn_empty", function(x) numeric(0), envir = globalenv())
-  on.exit(rm(list = c("xtfrm.kit_topn_dropna", "xtfrm.kit_topn_empty"),
+  assign("xtfrm.kit_topn_shortchr",
+         function(x) as.character(unclass(x))[1:2], envir = globalenv())
+  on.exit(rm(list = c("xtfrm.kit_topn_dropna", "xtfrm.kit_topn_empty",
+                      "xtfrm.kit_topn_shortchr"),
              envir = globalenv()), add = TRUE)
   xd <- structure(c(5, NA, 9), class = "kit_topn_dropna")
   expect_error(topn(xd, 3L),
@@ -515,6 +518,10 @@ local({
   expect_error(topn(xe, 3L),
                pattern = "xtfrm() must return a vector with the same length as 'vec'.",
                fixed = TRUE, info = "topn-0074.xtfrm-empty")
+  xc <- structure(c(5, 1, 9, 3), class = "kit_topn_shortchr")
+  expect_error(topn(xc, 2L),
+               pattern = "xtfrm() must return a vector with the same length as 'vec'.",
+               fixed = TRUE, info = "topn-0074.xtfrm-short-nonnumeric")
 })
 
 # a classed xtfrm result is a sort key, not a new input: the radix fallback must
@@ -532,6 +539,36 @@ local({
   yb <- structure(rev(as.numeric(1:3000)), class = "kit_topn_d1")
   expect_identical(topn(yb, 2001L), order(yb, decreasing = TRUE)[1:2001],
                    info = "topn-0074.xtfrm-classed-radix")
+})
+
+# xtfrm must be evaluated exactly once for every classed input, including a
+# non-numeric key where order() would otherwise dispatch it a second time.
+local({
+  calls <- 0L
+  assign("xtfrm.kit_topn_once_num",
+         function(x) {
+           calls <<- calls + 1L
+           structure(-unclass(x), class = "kit_topn_key")
+         }, envir = globalenv())
+  assign("xtfrm.kit_topn_once_lgl",
+         function(x) {
+           calls <<- calls + 1L
+           structure(unclass(x) > 3, class = "kit_topn_key")
+         }, envir = globalenv())
+  on.exit(rm(list = c("xtfrm.kit_topn_once_num", "xtfrm.kit_topn_once_lgl"),
+             envir = globalenv()), add = TRUE)
+  xn <- structure(as.numeric(1:3000), class = "kit_topn_once_num")
+  exp_n <- order(xn, decreasing = TRUE)[1:2001]
+  calls <- 0L
+  expect_identical(topn(xn, 2001L), exp_n, info = "topn-0074.xtfrm-once-num")
+  expect_identical(calls, 1L, info = "topn-0074.xtfrm-once-num-calls")
+
+  xl <- structure(as.numeric(rep(1:6, length.out = 3000)),
+                  class = "kit_topn_once_lgl")
+  exp_l <- order(xl, decreasing = TRUE, method = "radix")[1:2001]
+  calls <- 0L
+  expect_identical(topn(xl, 2001L), exp_l, info = "topn-0074.xtfrm-once-lgl")
+  expect_identical(calls, 1L, info = "topn-0074.xtfrm-once-lgl-calls")
 })
 
 # issue #74 review: identity xtfrm classes (Date/POSIXct/factor) must keep the
