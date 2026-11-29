@@ -58,8 +58,9 @@
   Default is <code>FALSE</code>.</p></dd>
 
   <dt id="arg-addna">addNA<a class="anchor" aria-label="anchor" href="#arg-addna"></a></dt>
-<dd><p>Logical. If <code>TRUE</code> (default), include <code>NA</code> in the
-  levels of the output.</p></dd>
+<dd><p>Logical. If <code>TRUE</code> (default), keep an <code>NA</code> present
+  in <code>x</code> as a level of the output. If <code>x</code> has no <code>NA</code>, no
+  <code>NA</code> level is added.</p></dd>
 
   <dt id="arg-nthread">nThread<a class="anchor" aria-label="anchor" href="#arg-nthread"></a></dt>
 <dd><p>Integer. Number of threads to use. Default is
@@ -71,8 +72,10 @@
     <p>Levels are sorted in the session locale. For non-ASCII text, the level order
   can therefore differ between operating systems and locales. If you need a
   fixed order, set the levels yourself with <code>factor(x, levels = ...)</code>.</p>
-<p>With <code>addNA = TRUE</code> (default), <code>NA</code> is a level, unlike
-  <code><a href="https://rdrr.io/r/base/factor.html" class="external-link">as.factor()</a></code>, which drops <code>NA</code> levels.</p>
+<p>With <code>addNA = TRUE</code> (default), an <code>NA</code> present in <code>x</code> is
+  kept as a level, unlike <code><a href="https://rdrr.io/r/base/factor.html" class="external-link">as.factor()</a></code>, which drops <code>NA</code> levels.
+  If <code>x</code> has no <code>NA</code>, the result has no <code>NA</code> level; this makes
+  <code>charToFact(x)</code> identical to <code>as.factor(x)</code> for that case.</p>
     </div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>

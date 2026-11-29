@@ -23,8 +23,8 @@ charToFact(x, decreasing=FALSE, addNA=TRUE,
 
 - addNA:
 
-  Logical. If `TRUE` (default), include `NA` in the levels of the
-  output.
+  Logical. If `TRUE` (default), keep an `NA` present in `x` as a level
+  of the output. If `x` has no `NA`, no `NA` level is added.
 
 - nThread:
 
@@ -38,9 +38,10 @@ order can therefore differ between operating systems and locales. If you
 need a fixed order, set the levels yourself with
 `factor(x, levels = ...)`.
 
-With `addNA = TRUE` (default), `NA` is a level, unlike
-[`as.factor()`](https://rdrr.io/r/base/factor.html), which drops `NA`
-levels.
+With `addNA = TRUE` (default), an `NA` present in `x` is kept as a
+level, unlike [`as.factor()`](https://rdrr.io/r/base/factor.html), which
+drops `NA` levels. If `x` has no `NA`, the result has no `NA` level;
+this makes `charToFact(x)` identical to `as.factor(x)` for that case.
 
 ## Value
 
