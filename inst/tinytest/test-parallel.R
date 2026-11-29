@@ -77,29 +77,6 @@ z0 = rnorm(1000L)
   expect_identical(psum(as.complex(x), as.complex(y), as.complex(z), na.rm = TRUE), as.complex(c(6, 7, 8, 7)), info="psum-0005.020")
 
 
-  expect_warning(res <- psum(.Machine$integer.max, 1L),
-                 pattern = "NAs produced by integer overflow", fixed = TRUE,
-                 info="psum-0005.022")
-  expect_identical(res, NA_integer_, info="psum-0005.023")
-  expect_warning(res <- psum(-2147483647L, -2L),
-                 pattern = "NAs produced by integer overflow", fixed = TRUE,
-                 info="psum-0005.024")
-  expect_identical(res, NA_integer_, info="psum-0005.025")
-  expect_warning(res <- psum(c(.Machine$integer.max, 1L), c(1L, 1L)),
-                 pattern = "NAs produced by integer overflow", fixed = TRUE,
-                 info="psum-0005.026")
-  expect_identical(res, c(NA_integer_, 2L), info="psum-0005.027")
-  expect_warning(res <- psum(c(.Machine$integer.max, NA_integer_), c(1L, 1L),
-                             na.rm = TRUE),
-                 pattern = "NAs produced by integer overflow", fixed = TRUE,
-                 info="psum-0005.028")
-  expect_identical(res, c(NA_integer_, 1L), info="psum-0005.029")
-  expect_warning(res <- psum(.Machine$integer.max, 1L, -1L),
-                 pattern = "NAs produced by integer overflow", fixed = TRUE,
-                 info="psum-0005.030")
-  expect_identical(res, NA_integer_, info="psum-0005.031")
-
-
   expect_identical(psum(x, y, z, rep(Inf,4L), na.rm = FALSE), x+y+z+Inf, info="psum-0005.021")
 
 
@@ -125,6 +102,39 @@ z0 = rnorm(1000L)
 
 
   expect_identical(psum(unclass(mtcars)), psum(mtcars), info="psum-0005.029")
+
+  expect_warning(res <- psum(.Machine$integer.max, 1L),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0005.030")
+  expect_identical(res, NA_integer_, info="psum-0005.031")
+  expect_warning(res <- psum(-2147483647L, -2L),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0005.032")
+  expect_identical(res, NA_integer_, info="psum-0005.033")
+  expect_warning(res <- psum(c(.Machine$integer.max, 1L), c(1L, 1L)),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0005.034")
+  expect_identical(res, c(NA_integer_, 2L), info="psum-0005.035")
+  expect_warning(res <- psum(c(.Machine$integer.max, NA_integer_), c(1L, 1L),
+                             na.rm = TRUE),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0005.036")
+  expect_identical(res, c(NA_integer_, 1L), info="psum-0005.037")
+  expect_warning(res <- psum(.Machine$integer.max, 1L, -1L),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0005.038")
+  expect_identical(res, NA_integer_, info="psum-0005.039")
+  expect_warning(res <- psum(-1L, -2147483647L),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0005.040")
+  expect_identical(res, NA_integer_, info="psum-0005.041")
+  expect_warning(res <- psum(-1L, -2147483647L, 1L),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0005.042")
+  expect_identical(res, NA_integer_, info="psum-0005.043")
+  expect_silent(res <- psum(c(NA_integer_, 1L), c(.Machine$integer.max, 1L),
+                            c(.Machine$integer.max, 1L)))
+  expect_identical(res, c(NA_integer_, 3L), info="psum-0005.044")
 
   expect_identical(psum(c(NA_integer_, 1L, NA_integer_), c(2L, NA_integer_, 3L), na.rm = TRUE), c(2L, 1L, 3L), info="psum-0074.001")
 

@@ -63,11 +63,11 @@ SEXP psumR(SEXP na, SEXP args) {
   case INTSXP: {
     int *restrict pans =INTEGER(ans);
     bool overflow = false;
-    const ssize_t block = 4096;
-    int64_t acc[4096];
-    uint8_t na[4096];
-    for (ssize_t off = 0; off < len0; off += block) {
-      const ssize_t blen = len0 - off < block ? len0 - off : block;
+    enum { BLOCK = 4096 };
+    int64_t acc[BLOCK];
+    uint8_t na[BLOCK];
+    for (ssize_t off = 0; off < len0; off += BLOCK) {
+      const ssize_t blen = len0 - off < BLOCK ? len0 - off : BLOCK;
       for (ssize_t j = 0; j < blen; ++j) {
         const int a = pans[off + j];
         acc[j] = a == NA_INTEGER ? 0 : a;
@@ -76,13 +76,20 @@ SEXP psumR(SEXP na, SEXP args) {
       for (int i = 1; i < n; ++i) {
         const int *restrict pa = INTEGER(PTR_ETL(args, i));
         for (ssize_t j = 0; j < blen; ++j) {
+          if (na[j]) continue; // already NA: base gives NA without an overflow warning
           const int b = pa[off + j];
-          const int is_na = b == NA_INTEGER;
-          const int64_t s = acc[j] + (is_na ? 0 : b);
-          const int bad = s > INT_MAX || s < INT_MIN;
-          acc[j] = bad ? 0 : s;
-          na[j] |= (uint8_t) (bad || (is_na && !narm));
-          overflow |= bad != 0;
+          if (b == NA_INTEGER) {
+            if (!narm) na[j] = 1;
+            continue;
+          }
+          // INT_MIN is NA_INTEGER in R, so reaching it is overflow too.
+          const int64_t s = acc[j] + b;
+          if (s > INT_MAX || s <= INT_MIN) {
+            na[j] = 1;
+            overflow = true;
+          } else {
+            acc[j] = s;
+          }
         }
       }
       for (ssize_t j = 0; j < blen; ++j) {
