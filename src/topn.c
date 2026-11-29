@@ -190,9 +190,7 @@ static SEXP topnRadix(SEXP vec, const int len0, const bool dcr) {
   } while (0)
 
 SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
-  // xtfrm() must dispatch from the caller so unregistered S3 methods are
-  // visible; order()/sort() stay in base to avoid shadowing.
-  SEXP eval_env = (env == R_NilValue) ? R_GlobalEnv : env;
+  (void) env; // kept for the registered C API; internal calls use the base namespace
   int len0 = asInteger(n);
   const R_xlen_t len1 = xlength(vec);
   if (isS4(vec)) {
@@ -222,17 +220,18 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
   int nprotect = 0;
   if (getAttrib(vec, R_ClassSymbol) != R_NilValue &&
       (tvec == INTSXP || tvec == REALSXP)) {
-    SEXP xtfrm_fun = PROTECT(findFun(install("xtfrm"), R_BaseEnv));
-    SEXP call = PROTECT(lang2(xtfrm_fun, vec));
-    SEXP xf = PROTECT(eval(call, eval_env));
+    // Base namespace lookup avoids shadowing; its parent is the global
+    // environment, so methods are dispatched exactly as order() finds them.
+    SEXP call = PROTECT(lang2(install("xtfrm"), vec));
+    SEXP xf = PROTECT(eval(call, R_BaseNamespace));
     if ((UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP) &&
         XLENGTH(xf) == len1) {
       vec = xf;
       tvec = UTYPEOF(vec);
       vhasna = true; // order() always places missing values last
-      nprotect = 3;
+      nprotect = 2;
     } else {
-      UNPROTECT(3);
+      UNPROTECT(2);
       if (len1 > INT_MAX) {
         error("Classed long vectors are not supported by 'topn()'.");
       }
