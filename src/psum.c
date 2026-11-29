@@ -62,32 +62,35 @@ SEXP psumR(SEXP na, SEXP args) {
   switch(anstype) {
   case INTSXP: {
     int *restrict pans =INTEGER(ans);
-    int first = 1;
-    if(narm && n > 1) {
-      int *pa = INTEGER(PTR_ETL(args, 1));
-      for (ssize_t j = 0; j < len0; ++j) {
-        pans[j] = (pans[j] == NA_INTEGER ? 0 : pans[j]) +
-          (pa[j] == NA_INTEGER ? 0 : pa[j]);
+    bool overflow = false;
+    const ssize_t block = 4096;
+    int64_t acc[4096];
+    uint8_t na[4096];
+    for (ssize_t off = 0; off < len0; off += block) {
+      const ssize_t blen = len0 - off < block ? len0 - off : block;
+      for (ssize_t j = 0; j < blen; ++j) {
+        const int a = pans[off + j];
+        acc[j] = a == NA_INTEGER ? 0 : a;
+        na[j] = (uint8_t) (a == NA_INTEGER && !narm);
       }
-      first = 2;
-    } else if(narm) {
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (pans[j] == NA_INTEGER) {
-          pans[j] = 0;
+      for (int i = 1; i < n; ++i) {
+        const int *restrict pa = INTEGER(PTR_ETL(args, i));
+        for (ssize_t j = 0; j < blen; ++j) {
+          const int b = pa[off + j];
+          const int is_na = b == NA_INTEGER;
+          const int64_t s = acc[j] + (is_na ? 0 : b);
+          const int bad = s > INT_MAX || s < INT_MIN;
+          acc[j] = bad ? 0 : s;
+          na[j] |= (uint8_t) (bad || (is_na && !narm));
+          overflow |= bad != 0;
         }
+      }
+      for (ssize_t j = 0; j < blen; ++j) {
+        pans[off + j] = na[j] ? NA_INTEGER : (int) acc[j];
       }
     }
-    for (int i = first; i < n; ++i) {
-      int *pa = INTEGER(PTR_ETL(args, i));
-      if (narm) {
-        for (ssize_t j = 0; j < len0; ++j) {
-          pans[j] = pa[j]==NA_INTEGER ? pans[j] : (pans[j] + pa[j]);
-        }
-      } else {
-        for (ssize_t j = 0; j < len0; ++j) {
-          pans[j] = (pans[j] == NA_INTEGER || pa[j] == NA_INTEGER) ? NA_INTEGER : (pans[j] + pa[j]);
-        }
-      }
+    if (overflow) {
+      warning("NAs produced by integer overflow");
     }
   } break;
   case REALSXP: {
