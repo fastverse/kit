@@ -4,6 +4,16 @@
 
 #### Bug Fixes
 
+- Fix [`shareData()`](https://fastverse.org/kit/reference/shareData.md)
+  on POSIX letting
+  [`clearData()`](https://fastverse.org/kit/reference/shareData.md) on
+  an older pointer unlink a newer object created by re-sharing the same
+  name: a fresh ownership token is now written on every mapping write,
+  so the older pointer only cleans up its own view. After a re-share,
+  call [`getData()`](https://fastverse.org/kit/reference/shareData.md)
+  or remove the shared memory object to free it
+  ([\#55](https://github.com/fastverse/kit/issues/55) follow-up).
+
 - Fix
   [`funique()`](https://fastverse.org/kit/reference/funique.md)/[`fduplicated()`](https://fastverse.org/kit/reference/funique.md)/[`uniqLen()`](https://fastverse.org/kit/reference/funique.md)
   on zero-column data frames: they read the first column before checking

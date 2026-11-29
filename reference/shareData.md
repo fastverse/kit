@@ -54,10 +54,12 @@ lightweight pointer-based alternative.
   call with the same `map_name` thus fails. The object stays alive while
   the pointer returned by `shareData()` exists. `clearData()` unmaps and
   unlinks the object it created, unless another session has since reused
-  the name; then it only cleans up its own view. The same cleanup occurs
-  when the pointer is garbage collected or the session exits. If the
-  sharing session is killed, the object can stay in `/dev/shm` on Linux.
-  It stays there until you remove it or the machine restarts.
+  the name; then it only cleans up its own view. After a re-share no
+  pointer owns the object, so call `getData()` to read and unlink it, or
+  remove the shared memory object yourself. The same cleanup occurs when
+  the pointer is garbage collected or the session exits. If the sharing
+  session is killed, the object can stay in `/dev/shm` on Linux. It
+  stays there until you remove it or the machine restarts.
 
 - Windows:
 
