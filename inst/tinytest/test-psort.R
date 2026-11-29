@@ -226,3 +226,16 @@ local({
                    info = "psort-0074.grow-na-decreasing")
 })
 
+
+# Very long shared prefixes exceed the C radix recursion depth; fall back to
+# base sort instead of aborting with a C stack overflow.
+local({
+  x <- c(strrep("a", 200000), paste0(strrep("a", 199999), "b"))
+  expect_identical(psort(x), sort(x, method = "radix"),
+                   info = "psort-long-prefix")
+  expect_identical(psort(x, decreasing = TRUE), sort(x, decreasing = TRUE, method = "radix"),
+                   info = "psort-long-prefix-decreasing")
+  y <- c(x, NA_character_)
+  expect_identical(psort(y, na.last = TRUE), sort(y, na.last = TRUE, method = "radix"),
+                   info = "psort-long-prefix-na")
+})
