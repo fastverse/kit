@@ -190,7 +190,9 @@ static SEXP topnRadix(SEXP vec, const int len0, const bool dcr) {
   } while (0)
 
 SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
-  (void) env; // kept for the registered C API; internal calls use the base environment
+  // xtfrm() must dispatch from the caller so unregistered S3 methods are
+  // visible; order()/sort() stay in base to avoid shadowing.
+  SEXP eval_env = (env == R_NilValue) ? R_GlobalEnv : env;
   int len0 = asInteger(n);
   const R_xlen_t len1 = xlength(vec);
   if (isS4(vec)) {
@@ -220,16 +222,17 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
   int nprotect = 0;
   if (getAttrib(vec, R_ClassSymbol) != R_NilValue &&
       (tvec == INTSXP || tvec == REALSXP)) {
-    SEXP call = PROTECT(lang2(install("xtfrm"), vec));
-    SEXP xf = PROTECT(eval(call, R_BaseEnv));
+    SEXP xtfrm_fun = PROTECT(findFun(install("xtfrm"), R_BaseEnv));
+    SEXP call = PROTECT(lang2(xtfrm_fun, vec));
+    SEXP xf = PROTECT(eval(call, eval_env));
     if ((UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP) &&
         XLENGTH(xf) == len1) {
       vec = xf;
       tvec = UTYPEOF(vec);
       vhasna = true; // order() always places missing values last
-      nprotect = 2;
+      nprotect = 3;
     } else {
-      UNPROTECT(2);
+      UNPROTECT(3);
       if (len1 > INT_MAX) {
         error("Classed long vectors are not supported by 'topn()'.");
       }

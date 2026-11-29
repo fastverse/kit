@@ -470,6 +470,22 @@ local({
   }
 })
 
+# issue #74 review: an unregistered xtfrm method in the global environment must
+# still be found (topn evaluates xtfrm where it was called, not in base).
+local({
+  assign("xtfrm.kit_topn_unregistered", function(x) -unclass(x),
+         envir = globalenv())
+  on.exit(rm("xtfrm.kit_topn_unregistered", envir = globalenv()), add = TRUE)
+  x <- structure(c(5, 1, 9, 3, 7), class = "kit_topn_unregistered")
+  expect_identical(topn(x, 3L, decreasing = TRUE),
+                   order(x, decreasing = TRUE)[1:3],
+                   info = "topn-0074.unregistered-xtfrm")
+  xb <- structure(seq_len(1e5), class = "kit_topn_unregistered")
+  expect_identical(topn(xb, 2001L, decreasing = TRUE),
+                   order(xb, decreasing = TRUE)[1:2001],
+                   info = "topn-0074.unregistered-xtfrm-radix")
+})
+
 # issue #74 review: identity xtfrm classes (Date/POSIXct/factor) must keep the
 # small-n fast path while still matching order()/xtfrm exactly.
 local({
