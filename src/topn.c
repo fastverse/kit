@@ -255,7 +255,10 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
     UNPROTECT(nprotect);
     return ans;
   }
-  const R_xlen_t budget = 8 * len1;
+  // The expected heap work at the 1500/2000 radix boundary is ~n*log(len1/n)
+  // rescans; 8x was just below it and forced a full radix sort. 16x keeps the
+  // adversarial bound while leaving random inputs on the heap.
+  const R_xlen_t budget = 16 * len1;
   R_xlen_t work = 0;
   SEXP ans = PROTECT(allocVector(INTSXP, len0));
   int *restrict pans = INTEGER(ans);
