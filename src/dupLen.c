@@ -48,6 +48,9 @@ SEXP dupLenR(SEXP x) {
 SEXP dupLenDataFrameR(SEXP x) {
   const SEXP *restrict px = SEXPPTR_RO(x);
   const R_xlen_t len_x = xlength(x);
+  if (len_x == 0) {
+    return ScalarInteger(kit_data_frame_nrows(x) > 0 ? 1 : 0);
+  }
   bool allT = true;
   const SEXPTYPE t0 = UTYPEOF(px[0]); 
   for (int i = 1; i < len_x; ++i) {

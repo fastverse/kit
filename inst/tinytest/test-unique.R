@@ -408,8 +408,22 @@ f7 = structure(c(2L,3L), levels = "A", class = "factor") # two out-of-range code
 
   expect_identical(funique(data.frame(a=as.complex(c(1,NA,NA,NaN,NaN)),b=c(2,2,2,2,2))), {out = unique(data.frame(a=as.complex(c(1,NA,NA,NaN,NaN)),b=c(2,2,2,2,2)));row.names(out)<-NULL;out}, info="funique-0016.073")
 
-  # 0-column data.frame reaches dfToMatrix with len_x == 0: must not divide by zero (x86 #DE)
-  expect_error(funique(data.frame()), info="funique-0016.074")
+  # 0-column data.frames: every row is the empty tuple. Base R < 4.5 returns
+  # logical(0) from duplicated(), so assert kit's own result across versions.
+  expect_identical(funique(data.frame()), unique(data.frame()), info="funique-0016.074")
+  d0 <- data.frame(row.names = 1:3)
+  expect_identical(dim(funique(d0)), c(1L, 0L), info="funique-0016.074-3")
+  expect_identical(dim(funique(d0, fromLast = TRUE)), c(1L, 0L),
+                   info="funique-0016.074-3-last")
+  expect_identical(fduplicated(d0), c(FALSE, TRUE, TRUE), info="funique-0016.074-3-dup")
+  expect_identical(fduplicated(d0, fromLast = TRUE),
+                   c(FALSE, TRUE, TRUE),
+                   info="funique-0016.074-3-dup-last")
+  # A compact row.names frame (the usual result of df[0]) must count rows too.
+  d0c <- data.frame(a = 1:3)[0]
+  expect_identical(dim(funique(d0c)), c(1L, 0L), info="funique-0016.074-3-compact")
+  expect_identical(fduplicated(d0c), c(FALSE, TRUE, TRUE),
+                   info="funique-0016.074-3-dup-compact")
 
   # out-of-range factor codes (e.g. from attr(x,"levels") surgery) are deduplicated by
   # code and returned as NA like base; distinct invalid codes collapse into one NA
@@ -487,6 +501,11 @@ row.names(out3) = NULL
 
 
   expect_error(countOccur(matrix(c(1,1,1,1),nrow = 2)), pattern = "Array are not yet supported.", fixed = TRUE, info="countOccur-0017.015")
+  expect_error(countOccur(data.frame()), pattern = "Data frame has no columns.",
+               fixed = TRUE, info="countOccur-0017.016")
+  expect_error(countOccur(data.frame(row.names = 1:3)),
+               pattern = "Data frame has no columns.", fixed = TRUE,
+               info="countOccur-0017.017")
 
 df = iris
 df$Petal.Width = as.double(df$Petal.Width)
@@ -615,7 +634,9 @@ x6 = data.frame(a = rep(seq.POSIXt(as.POSIXct("2020-01-01"),as.POSIXct("2020-01-
   expect_identical(uniqLen(factor(c("B","A",NA,"B"))), length(unique(factor(c("B","A",NA,"B")))), info="uniqLen-0018.036-3")
 
 
-  expect_error(uniqLen(data.frame()), info="uniqLen-0018.037")
+  expect_identical(uniqLen(data.frame()), 0L, info="uniqLen-0018.037")
+  expect_identical(uniqLen(data.frame(row.names = 1:3)), 1L,
+                   info="uniqLen-0018.037-3")
 
 
   expect_identical(uniqLen(f6), length(unique(f6)), info="uniqLen-0018.038")

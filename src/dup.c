@@ -50,8 +50,28 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
     error("Argument 'fromLast' must be TRUE or FALSE and length 1.");
   }
   const bool pfromLast = asLogical(fromLast);
+  const bool buniq = asLogical(uniq);
   const SEXP *restrict px = SEXPPTR_RO(x);
   const R_xlen_t len_x = xlength(x);
+  if (len_x == 0) {
+    const R_xlen_t n = kit_data_frame_nrows(x);
+    if (buniq) {
+      if (n == 0) return x;
+      SEXP indx = PROTECT(ScalarInteger(1));
+      SEXP output = PROTECT(subSetRowDataFrame(x, indx));
+      UNPROTECT(2);
+      return output;
+    }
+    SEXP ans = PROTECT(allocVector(LGLSXP, n));
+    int *restrict pans = LOGICAL(ans);
+    /* Every row is the empty tuple. Base R < 4.5 returns logical(0) here;
+       newer base returns i > 0. */
+    for (R_xlen_t i = 0; i < n; ++i) {
+      pans[i] = i > 0;
+    }
+    UNPROTECT(1);
+    return ans;
+  }
   bool allT = true;
   const SEXPTYPE t0 = UTYPEOF(px[0]);
   for (int i = 1; i < len_x; ++i) {
@@ -60,7 +80,6 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
       break;
     }
   }
-  const bool buniq = asLogical(uniq);
   if (allT) {
     SEXP output = buniq ? PROTECT(subSetRowDataFrame(x, PROTECT(dupMatrixR(PROTECT(dfToMatrix(x)), uniq, TRUE, fromLast)))) : PROTECT(dupMatrixR(PROTECT(dfToMatrix(x)), uniq, FALSE, fromLast));
     UNPROTECT(buniq ? 3 : 2);

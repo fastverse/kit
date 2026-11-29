@@ -53,6 +53,11 @@
 #define KIT_SWITCH_HASH_MAX_PAIRS 1048576
 #define PTR_ETL(x, y) (((const SEXP *)DATAPTR_RO(x))[y])
 #define SEXPPTR_RO(x) ((const SEXP *)DATAPTR_RO(x))
+
+/* Row count for a data frame; getAttrib expands compact c(NA, -n) row names. */
+static inline R_xlen_t kit_data_frame_nrows(SEXP x) {
+  return XLENGTH(getAttrib(x, R_RowNamesSymbol));
+}
 #define ISNA_COMPLEX(x) (ISNA(x.r) || ISNA(x.i))
 #define ISNAN_COMPLEX(x) (ISNAN(x.r) || ISNAN(x.i))
 #define EQUAL_CPLX(x, y) (((x.r) == (y.r)) && ((x.i) == (y.i)))
