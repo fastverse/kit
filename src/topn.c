@@ -169,6 +169,10 @@ static SEXP topnLong(SEXP vec, const R_xlen_t len0, const bool dcr) {
 
 static SEXP topnRadix(SEXP vec, const int len0, const bool dcr) {
   SEXP prem = PROTECT(callToOrder(vec, "radix", dcr, TRUE));
+  if (UTYPEOF(prem) != INTSXP || XLENGTH(prem) < len0) {
+    UNPROTECT(1);
+    error("order() returned fewer indices than requested; xtfrm() must preserve length.");
+  }
   SEXP ans = PROTECT(allocVector(INTSXP, len0));
   memcpy(INTEGER(ans), INTEGER(prem), len0 *sizeof(int));
   UNPROTECT(2);
@@ -226,14 +230,27 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
     SEXP xf = PROTECT(eval(call, R_BaseNamespace));
     if ((UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP) &&
         XLENGTH(xf) == len1) {
-      vec = xf;
+      // The xtfrm result is the sort key. Drop its class on a shallow copy so
+      // the radix fallback does not apply xtfrm a second time.
+      if (getAttrib(xf, R_ClassSymbol) != R_NilValue) {
+        SEXP plain = PROTECT(shallow_duplicate(xf));
+        setAttrib(plain, R_ClassSymbol, R_NilValue);
+        vec = plain;
+        nprotect = 3;
+      } else {
+        vec = xf;
+        nprotect = 2;
+      }
       tvec = UTYPEOF(vec);
       vhasna = true; // order() always places missing values last
-      nprotect = 2;
     } else {
+      const bool wrong_len = XLENGTH(xf) != len1;
       UNPROTECT(2);
       if (len1 > INT_MAX) {
         error("Classed long vectors are not supported by 'topn()'.");
+      }
+      if (wrong_len) {
+        error("xtfrm() must return a vector with the same length as 'vec'.");
       }
       return topnRadix(vec, len0, dcr);
     }

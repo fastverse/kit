@@ -499,6 +499,41 @@ local({
                    info = "topn-0074.unregistered-xtfrm-local")
 })
 
+# an xtfrm method that changes length cannot produce indices into the original
+# vector; error instead of letting the radix fallback over-read order()'s result.
+local({
+  assign("xtfrm.kit_topn_dropna",
+         function(x) unclass(x)[!is.na(unclass(x))], envir = globalenv())
+  assign("xtfrm.kit_topn_empty", function(x) numeric(0), envir = globalenv())
+  on.exit(rm(list = c("xtfrm.kit_topn_dropna", "xtfrm.kit_topn_empty"),
+             envir = globalenv()), add = TRUE)
+  xd <- structure(c(5, NA, 9), class = "kit_topn_dropna")
+  expect_error(topn(xd, 3L),
+               pattern = "xtfrm() must return a vector with the same length as 'vec'.",
+               fixed = TRUE, info = "topn-0074.xtfrm-short")
+  xe <- structure(c(5, 1, 9), class = "kit_topn_empty")
+  expect_error(topn(xe, 3L),
+               pattern = "xtfrm() must return a vector with the same length as 'vec'.",
+               fixed = TRUE, info = "topn-0074.xtfrm-empty")
+})
+
+# a classed xtfrm result is a sort key, not a new input: the radix fallback must
+# not dispatch xtfrm on it a second time.
+local({
+  assign("xtfrm.kit_topn_d1",
+         function(x) structure(-unclass(x), class = "kit_topn_d2"),
+         envir = globalenv())
+  assign("xtfrm.kit_topn_d2", function(x) -unclass(x), envir = globalenv())
+  on.exit(rm(list = c("xtfrm.kit_topn_d1", "xtfrm.kit_topn_d2"),
+             envir = globalenv()), add = TRUE)
+  y <- structure(rev(as.numeric(1:100)), class = "kit_topn_d1")
+  expect_identical(topn(y, 90L), order(y, decreasing = TRUE)[1:90],
+                   info = "topn-0074.xtfrm-classed-budget")
+  yb <- structure(rev(as.numeric(1:3000)), class = "kit_topn_d1")
+  expect_identical(topn(yb, 2001L), order(yb, decreasing = TRUE)[1:2001],
+                   info = "topn-0074.xtfrm-classed-radix")
+})
+
 # issue #74 review: identity xtfrm classes (Date/POSIXct/factor) must keep the
 # small-n fast path while still matching order()/xtfrm exactly.
 local({
