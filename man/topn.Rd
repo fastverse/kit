@@ -46,7 +46,8 @@ topn(vec, n=6L, decreasing=TRUE, hasna=TRUE, index=TRUE)
   For classed numeric vectors, \code{xtfrm()} is applied once before
   selection, so their order matches \code{order()}/\code{xtfrm()}. This also
   applies to long inputs; a classed long vector whose \code{xtfrm()} result is
-  not integer or double errors.
+  not integer or double errors. An \code{xtfrm()} result whose length differs
+  from \code{vec} errors.
 }
 \value{
   If \code{index = TRUE}, an integer vector of the indices of the \code{n}

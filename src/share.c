@@ -419,11 +419,11 @@ SEXP createMappingObjectR (SEXP MapObjectName, SEXP MapLengthName, SEXP DataObje
     mapping_error(ext, foo, created_addr, created_length, "* Map view file...ERROR");
   }
   if (verbose) Rprintf("* Map view file...OK\n");
-  if (created_addr && created_length) {
-    foo->token = createMappingToken(foo);
-    memcpy((char *) foo->length + TOKEN_OFFSET, &foo->token, sizeof(foo->token));
-    foo->have_token = true;
-  }
+  /* Always publish a fresh token, including when an existing mapping is
+     reused: the previous owner must not unlink the newer object. */
+  foo->token = createMappingToken(foo);
+  memcpy((char *) foo->length + TOKEN_OFFSET, &foo->token, sizeof(foo->token));
+  foo->have_token = true;
   int close_addr = close(foo->fd_addr);
   foo->fd_addr = -1;
   int close_length = close(foo->fd_length);

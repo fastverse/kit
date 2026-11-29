@@ -169,6 +169,10 @@ static SEXP topnLong(SEXP vec, const R_xlen_t len0, const bool dcr) {
 
 static SEXP topnRadix(SEXP vec, const int len0, const bool dcr) {
   SEXP prem = PROTECT(callToOrder(vec, "radix", dcr, TRUE));
+  if (UTYPEOF(prem) != INTSXP || XLENGTH(prem) < len0) {
+    UNPROTECT(1);
+    error("order() returned fewer indices than requested; xtfrm() must preserve length.");
+  }
   SEXP ans = PROTECT(allocVector(INTSXP, len0));
   memcpy(INTEGER(ans), INTEGER(prem), len0 *sizeof(int));
   UNPROTECT(2);
@@ -224,18 +228,34 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
     // environment, so methods are dispatched exactly as order() finds them.
     SEXP call = PROTECT(lang2(install("xtfrm"), vec));
     SEXP xf = PROTECT(eval(call, R_BaseNamespace));
-    if ((UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP) &&
-        XLENGTH(xf) == len1) {
-      vec = xf;
-      tvec = UTYPEOF(vec);
-      vhasna = true; // order() always places missing values last
-      nprotect = 2;
-    } else {
+    const bool wrong_len = XLENGTH(xf) != len1;
+    const bool numeric = UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP;
+    if (wrong_len || (!numeric && len1 > INT_MAX)) {
       UNPROTECT(2);
       if (len1 > INT_MAX) {
         error("Classed long vectors are not supported by 'topn()'.");
       }
-      return topnRadix(vec, len0, dcr);
+      error("xtfrm() must return a vector with the same length as 'vec'.");
+    }
+    // The xtfrm result is the sort key. Drop its class on a shallow copy so
+    // the radix fallback does not apply xtfrm a second time.
+    if (getAttrib(xf, R_ClassSymbol) != R_NilValue) {
+      SEXP plain = PROTECT(shallow_duplicate(xf));
+      setAttrib(plain, R_ClassSymbol, R_NilValue);
+      xf = plain;
+      nprotect = 3;
+    } else {
+      nprotect = 2;
+    }
+    if (numeric) {
+      vec = xf;
+      tvec = UTYPEOF(vec);
+      vhasna = true; // order() always places missing values last
+    } else {
+      // Pass the key itself: order() would otherwise apply xtfrm a second time.
+      SEXP ans = topnRadix(xf, len0, dcr);
+      UNPROTECT(nprotect);
+      return ans;
     }
   }
   // len1 > INT_MAX: ans is INTSXP and cannot hold indices into a long vector;
@@ -255,8 +275,13 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
     UNPROTECT(nprotect);
     return ans;
   }
-  const R_xlen_t budget = 8 * len1;
-  R_xlen_t work = 0;
+  // Random input costs about n^2*ln(len1/n) rescan comparisons: at
+  // len1 = 2e6 and n = 1500 that is ~16.2M, just over 8*len1, which forced a
+  // full radix sort. 16*len1 keeps random input on the scan, and adversarial
+  // input still bails out. 'double' keeps the counter wide on 32-bit builds,
+  // where R_xlen_t is a 32-bit int and 16*len1 can overflow.
+  const double budget = 16.0 * (double)len1;
+  double work = 0;
   SEXP ans = PROTECT(allocVector(INTSXP, len0));
   int *restrict pans = INTEGER(ans);
   int tmp;

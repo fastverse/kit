@@ -4,9 +4,13 @@
 
 - Fix `charToFact(..., addNA = FALSE)` dropping the last real level when `NA` was present with `decreasing = TRUE`, when no `NA` was present at all, or erroring on `character(0)`. The `NA` level is now removed before the lookup table is built, so every real level survives; `addNA = TRUE` behaviour is unchanged.
 
+- Fix `shareData()` on POSIX letting `clearData()` on an older pointer unlink a newer object created by re-sharing the same name: a fresh ownership token is now written on every mapping write, so the older pointer only cleans up its own view. After a re-share, call `getData()` or remove the shared memory object to free it (#55 follow-up).
+
 - Fix `funique()`/`fduplicated()`/`uniqLen()` on zero-column data frames: they read the first column before checking for columns, so frames with rows but no columns did an out-of-bounds read. They now count rows from `row.names`. `countOccur()` now gives a clear error instead of reading a missing column.
 
 - Fix `topn()` silently ignoring unregistered `xtfrm()` methods for classed numeric vectors: `xtfrm()` is now evaluated in the base namespace, whose parent is the global environment, so top-level and attached-package methods are used, a caller's local `xtfrm` cannot shadow the base generic, and the result still matches `order()` (#111).
+
+- Fix `topn()` returning invented indices or crashing when a classed vector's `xtfrm()` method changes the result length: the radix fallback over-read the shorter `order()` result, and a zero-length result segfaulted. A length-changing `xtfrm()` result now errors, and a classed `xtfrm()` result is unclassed before sorting so `xtfrm()` is applied once, not twice (#114).
 
 - Fix `vswitch()`/`nswitch()` with `checkEnc = TRUE` when the first string is already UTF-8 but later elements are latin1 or `NA`: `enc2UTF8()` now checks every element and preserves `NA_STRING`, and value-major `nswitch()` compares each pair against its own converted value instead of the first one.
 
