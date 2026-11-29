@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
+
 - Fix `getData()` on POSIX reporting `* Cleaning shared memory mapping...ERROR` after a successful read when another reader had already unlinked the shared memory object. An already-removed name now counts as cleaned up, so readers that attached before the first unlink return their data (#118).
 
 - Fix `charToFact(..., addNA = FALSE)` dropping the last real level when `NA` was present with `decreasing = TRUE`, when no `NA` was present at all, or erroring on `character(0)`. The `NA` level is now removed before the lookup table is built, so every real level survives; `addNA = TRUE` behaviour is unchanged.

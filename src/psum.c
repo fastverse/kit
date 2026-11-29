@@ -62,32 +62,42 @@ SEXP psumR(SEXP na, SEXP args) {
   switch(anstype) {
   case INTSXP: {
     int *restrict pans =INTEGER(ans);
-    int first = 1;
-    if(narm && n > 1) {
-      int *pa = INTEGER(PTR_ETL(args, 1));
-      for (ssize_t j = 0; j < len0; ++j) {
-        pans[j] = (pans[j] == NA_INTEGER ? 0 : pans[j]) +
-          (pa[j] == NA_INTEGER ? 0 : pa[j]);
+    bool overflow = false;
+    enum { BLOCK = 4096 };
+    int64_t acc[BLOCK];
+    uint8_t na[BLOCK];
+    for (ssize_t off = 0; off < len0; off += BLOCK) {
+      const ssize_t blen = len0 - off < BLOCK ? len0 - off : BLOCK;
+      for (ssize_t j = 0; j < blen; ++j) {
+        const int a = pans[off + j];
+        acc[j] = a == NA_INTEGER ? 0 : a;
+        na[j] = (uint8_t) (a == NA_INTEGER && !narm);
       }
-      first = 2;
-    } else if(narm) {
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (pans[j] == NA_INTEGER) {
-          pans[j] = 0;
+      for (int i = 1; i < n; ++i) {
+        const int *restrict pa = INTEGER(PTR_ETL(args, i));
+        for (ssize_t j = 0; j < blen; ++j) {
+          if (na[j]) continue; // already NA: base gives NA without an overflow warning
+          const int b = pa[off + j];
+          if (b == NA_INTEGER) {
+            if (!narm) na[j] = 1;
+            continue;
+          }
+          // INT_MIN is NA_INTEGER in R, so reaching it is overflow too.
+          const int64_t s = acc[j] + b;
+          if (s > INT_MAX || s <= INT_MIN) {
+            na[j] = 1;
+            overflow = true;
+          } else {
+            acc[j] = s;
+          }
         }
+      }
+      for (ssize_t j = 0; j < blen; ++j) {
+        pans[off + j] = na[j] ? NA_INTEGER : (int) acc[j];
       }
     }
-    for (int i = first; i < n; ++i) {
-      int *pa = INTEGER(PTR_ETL(args, i));
-      if (narm) {
-        for (ssize_t j = 0; j < len0; ++j) {
-          pans[j] = pa[j]==NA_INTEGER ? pans[j] : (pans[j] + pa[j]);
-        }
-      } else {
-        for (ssize_t j = 0; j < len0; ++j) {
-          pans[j] = (pans[j] == NA_INTEGER || pa[j] == NA_INTEGER) ? NA_INTEGER : (pans[j] + pa[j]);
-        }
-      }
+    if (overflow) {
+      warning("NAs produced by integer overflow");
     }
   } break;
   case REALSXP: {
