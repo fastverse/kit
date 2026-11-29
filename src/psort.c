@@ -17,6 +17,17 @@
  */
 
 #include "kit.h"
+#include <string.h>
+
+#define KIT_PSORT_MAX_DEPTH 4096
+
+static int kit_cmp_str_asc(const void *a, const void *b) {
+  return strcmp(CHAR(*(const SEXP *) a), CHAR(*(const SEXP *) b));
+}
+
+static int kit_cmp_str_desc(const void *a, const void *b) {
+  return strcmp(CHAR(*(const SEXP *) b), CHAR(*(const SEXP *) a));
+}
 
 #define HASHSTR(x) (HASH(((intptr_t) (x) & 0xffffffff), K))
 #define LOOKUP_VAL(x) (lookupTable[getIndex((x), pvalSorted, lookupTable)]-1)
@@ -34,6 +45,12 @@ static size_t M = 256;
 static void recursiveRadix(const SEXP *restrict pans, const size_t k, size_t *restrict pos,
                            size_t *restrict incr, uint8_t *restrict test, SEXP tmp,
                            const SEXP *restrict ptmp, size_t start, size_t *restrict newpos) {
+  if (k > KIT_PSORT_MAX_DEPTH) {
+    size_t n = 0;
+    for (uint16_t i = 0; i < 257; ++i) n += pos[i];
+    qsort((SEXP *) pans + start, n, sizeof(SEXP), kit_cmp_str_asc);
+    return;
+  }
   for (uint16_t i = 1; i < 257; ++i){
     if (pos[i] ==  1) {
       start++; continue;
@@ -77,6 +94,12 @@ static void recursiveRadix(const SEXP *restrict pans, const size_t k, size_t *re
 static void recursiveRadixrev(const SEXP *restrict pans, const size_t k, size_t *restrict pos,
                               size_t *restrict incr, uint8_t *restrict test, SEXP tmp,
                               const SEXP *restrict ptmp, size_t start, size_t *restrict newpos) {
+  if (k > KIT_PSORT_MAX_DEPTH) {
+    size_t n = 0;
+    for (uint16_t i = 0; i < 257; ++i) n += pos[i];
+    qsort((SEXP *) pans + start, n, sizeof(SEXP), kit_cmp_str_desc);
+    return;
+  }
   for (uint16_t i = 256; i > 0; --i){
     if (pos[i] ==  1) {
       start++; continue;
