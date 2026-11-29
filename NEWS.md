@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `topn()` silently ignoring unregistered `xtfrm()` methods for classed numeric vectors: `xtfrm()` is now evaluated in the base namespace, whose parent is the global environment, so top-level and attached-package methods are used, a caller's local `xtfrm` cannot shadow the base generic, and the result still matches `order()` (#111).
+
 - Fix `vswitch()`/`nswitch()` with `checkEnc = TRUE` when the first string is already UTF-8 but later elements are latin1 or `NA`: `enc2UTF8()` now checks every element and preserves `NA_STRING`, and value-major `nswitch()` compares each pair against its own converted value instead of the first one.
 
 - Fix `funique()`/`fduplicated()`/`uniqLen()` hashing `-0` and differing `NaN` payloads as distinct doubles. Vector, matrix and data-frame paths now canonicalise doubles the same way `REQUAL` compares them, matching base R.

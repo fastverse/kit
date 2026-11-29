@@ -190,7 +190,7 @@ static SEXP topnRadix(SEXP vec, const int len0, const bool dcr) {
   } while (0)
 
 SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
-  (void) env; // kept for the registered C API; internal calls use the base environment
+  (void) env; // kept for the registered C API; internal calls use the base namespace
   int len0 = asInteger(n);
   const R_xlen_t len1 = xlength(vec);
   if (isS4(vec)) {
@@ -220,8 +220,10 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
   int nprotect = 0;
   if (getAttrib(vec, R_ClassSymbol) != R_NilValue &&
       (tvec == INTSXP || tvec == REALSXP)) {
+    // Base namespace lookup avoids shadowing; its parent is the global
+    // environment, so methods are dispatched exactly as order() finds them.
     SEXP call = PROTECT(lang2(install("xtfrm"), vec));
-    SEXP xf = PROTECT(eval(call, R_BaseEnv));
+    SEXP xf = PROTECT(eval(call, R_BaseNamespace));
     if ((UTYPEOF(xf) == INTSXP || UTYPEOF(xf) == REALSXP) &&
         XLENGTH(xf) == len1) {
       vec = xf;
