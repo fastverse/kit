@@ -591,16 +591,24 @@ SEXP charToFactR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, 
     }
   }
 
-  if ( ((na_pos != 0 && !dcr) || (na_pos == 0 && dcr)) && NAidx != n-1) {
-    if (NAidx >= 0) {
-      memmove(pvalSorted+NAidx, pvalSorted+NAidx+1, (n - ((NAidx + 1)))*sizeof(SEXP));
-      pvalSorted[n-1] = NA_STRING;
+  if (addNAv != 0) {
+    if ( ((na_pos != 0 && !dcr) || (na_pos == 0 && dcr)) && NAidx != n-1) {
+      if (NAidx >= 0) {
+        memmove(pvalSorted+NAidx, pvalSorted+NAidx+1, (n - ((NAidx + 1)))*sizeof(SEXP));
+        pvalSorted[n-1] = NA_STRING;
+      }
+    } else if ( (na_pos == 0 && !dcr) || (na_pos != 0 && dcr) ){
+      if (NAidx > 0 ) {
+        memmove(pvalSorted+1, pvalSorted, NAidx*sizeof(SEXP));
+        pvalSorted[0] = NA_STRING;
+      }
     }
-  } else if ( (na_pos == 0 && !dcr) || (na_pos != 0 && dcr) ){
-    if (NAidx > 0 ) {
-      memmove(pvalSorted+1, pvalSorted, NAidx*sizeof(SEXP));
-      pvalSorted[0] = NA_STRING;
-    }
+  } else if (NAidx >= 0) {
+    // addNA = FALSE: remove NA from the levels. Sorted with na.last = TRUE,
+    // but compact from wherever it is so a real level is never dropped.
+    memmove(pvalSorted+NAidx, pvalSorted+NAidx+1,
+            (n - (NAidx + 1))*sizeof(SEXP));
+    valSorted = Rf_xlengthgets(valSorted, n - 1);
   }
 
   int *restrict lookupTable = buildTable(valSorted);
@@ -624,9 +632,6 @@ SEXP charToFactR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, 
   }
   
   free(lookupTable);
-  if (addNAv == 0) {
-    valSorted = Rf_xlengthgets(valSorted, XLENGTH(valSorted)-1);
-  }
   setAttrib(ans, R_LevelsSymbol, valSorted);
   SEXP classV = PROTECT(allocVector(STRSXP,1));
   SET_STRING_ELT(classV, 0, STR_FACTOR);

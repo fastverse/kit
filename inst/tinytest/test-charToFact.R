@@ -39,6 +39,17 @@ x1 = sample(c(letters,LETTERS),1e2,TRUE)
   expect_identical(charToFact(c("a","b",NA,"a"), addNA=FALSE), as.factor(c("a","b",NA,"a")), info="charToFact-0021.009")
 
 
+  expect_identical(charToFact(c("a","b"), addNA=FALSE), as.factor(c("a","b")), info="charToFact-0021.016")
+
+
+  expect_identical(charToFact(c("b","a",NA,"c"), decreasing=TRUE, addNA=FALSE),
+                   factor(c("b","a",NA,"c"), levels=c("c","b","a")),
+                   info="charToFact-0021.017")
+
+
+  expect_identical(charToFact(character(0), addNA=FALSE), factor(), info="charToFact-0021.018")
+
+
   expect_identical(charToFact(c("a","b",NA,"c")), addNA(as.factor(c("a","b",NA,"c"))), info="charToFact-0021.010")
 
 
