@@ -22,6 +22,18 @@
   [`order()`](https://rdrr.io/r/base/order.html)
   ([\#111](https://github.com/fastverse/kit/issues/111)).
 
+- Fix [`topn()`](https://fastverse.org/kit/reference/topn.md) returning
+  invented indices or crashing when a classed vector’s
+  [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) method changes the
+  result length: the radix fallback over-read the shorter
+  [`order()`](https://rdrr.io/r/base/order.html) result, and a
+  zero-length result segfaulted. A length-changing
+  [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) result now errors, and
+  a classed [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) result is
+  unclassed before sorting so
+  [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) is applied once, not
+  twice ([\#114](https://github.com/fastverse/kit/issues/114)).
+
 - Fix
   [`vswitch()`](https://fastverse.org/kit/reference/vswitch.md)/[`nswitch()`](https://fastverse.org/kit/reference/vswitch.md)
   with `checkEnc = TRUE` when the first string is already UTF-8 but

@@ -70,7 +70,8 @@ selection, so their order matches
 [`order()`](https://rdrr.io/r/base/order.html)/[`xtfrm()`](https://rdrr.io/r/base/xtfrm.html).
 This also applies to long inputs; a classed long vector whose
 [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) result is not integer or
-double errors.
+double errors. An [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) result
+whose length differs from `vec` errors.
 
 ## Value
 
