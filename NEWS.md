@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `funique()`/`fduplicated()`/`uniqLen()` on zero-column data frames: they read the first column before checking for columns, so frames with rows but no columns did an out-of-bounds read. They now count rows from `row.names`. `countOccur()` now gives a clear error instead of reading a missing column.
+
 - Fix `vswitch()`/`nswitch()` with `checkEnc = TRUE` when the first string is already UTF-8 but later elements are latin1 or `NA`: `enc2UTF8()` now checks every element and preserves `NA_STRING`, and value-major `nswitch()` compares each pair against its own converted value instead of the first one.
 
 - Fix `funique()`/`fduplicated()`/`uniqLen()` hashing `-0` and differing `NaN` payloads as distinct doubles. Vector, matrix and data-frame paths now canonicalise doubles the same way `REQUAL` compares them, matching base R.

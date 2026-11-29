@@ -64,7 +64,8 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
     }
     SEXP ans = PROTECT(allocVector(LGLSXP, n));
     int *restrict pans = LOGICAL(ans);
-    /* base duplicated.data.frame ignores fromLast when there are no columns */
+    /* Every row is the empty tuple. Base R < 4.5 returns logical(0) here;
+       newer base returns i > 0. */
     for (R_xlen_t i = 0; i < n; ++i) {
       pans[i] = i > 0;
     }

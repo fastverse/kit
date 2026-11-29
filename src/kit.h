@@ -54,16 +54,9 @@
 #define PTR_ETL(x, y) (((const SEXP *)DATAPTR_RO(x))[y])
 #define SEXPPTR_RO(x) ((const SEXP *)DATAPTR_RO(x))
 
-/* Row count for a data frame, including a zero-column frame where the first
-   column is unavailable. Compact row names are c(NA, -n). */
+/* Row count for a data frame; getAttrib expands compact c(NA, -n) row names. */
 static inline R_xlen_t kit_data_frame_nrows(SEXP x) {
-  if (xlength(x) > 0) return xlength(SEXPPTR_RO(x)[0]);
-  SEXP rn = getAttrib(x, R_RowNamesSymbol);
-  if (TYPEOF(rn) == INTSXP && XLENGTH(rn) == 2 &&
-      INTEGER(rn)[0] == NA_INTEGER && INTEGER(rn)[1] < 0) {
-    return -(R_xlen_t) INTEGER(rn)[1];
-  }
-  return XLENGTH(rn);
+  return XLENGTH(getAttrib(x, R_RowNamesSymbol));
 }
 #define ISNA_COMPLEX(x) (ISNA(x.r) || ISNA(x.i))
 #define ISNAN_COMPLEX(x) (ISNAN(x.r) || ISNAN(x.i))
