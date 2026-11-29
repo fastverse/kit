@@ -61,6 +61,20 @@ if (.Platform$OS.type != "windows") {
   expect_true(clearData(first), info = "share-0055.010 owner cleanup")
 }
 
+# Re-sharing under a live name must transfer ownership: clearing the older
+# pointer must not unlink the newer object.
+pinned_name <- paste0("/kit55-pinned-", Sys.getpid())
+old <- tryCatch(shareData(1:3, pinned_name), error = function(err) NULL)
+if (is.null(old)) exit_file("shared memory unavailable - skipping pinned ownership test")
+new <- tryCatch(shareData(4:6, pinned_name), error = function(err) NULL)
+if (is.null(new)) {
+  clearData(old)
+  exit_file("shared-memory re-share unavailable - skipping pinned ownership test")
+}
+expect_true(clearData(old), info = "share-0055.015 older owner cleanup")
+expect_identical(getData(pinned_name), 4:6, info = "share-0055.016 newer object survives")
+expect_true(clearData(new), info = "share-0055.017 newer owner cleanup")
+
 # issue #74: direct serialize()/unserialize() must round-trip the same payloads
 # as the previous raw-connection path; the shared-memory format is unchanged.
 share_payloads <- list(
