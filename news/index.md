@@ -4,6 +4,13 @@
 
 #### Bug Fixes
 
+- Fix [`getData()`](https://fastverse.org/kit/reference/shareData.md) on
+  POSIX reporting `* Cleaning shared memory mapping...ERROR` after a
+  successful read when another reader had already unlinked the shared
+  memory object. An already-removed name now counts as cleaned up, so
+  readers that attached before the first unlink return their data
+  ([\#118](https://github.com/fastverse/kit/issues/118)).
+
 - Fix `charToFact(..., addNA = FALSE)` dropping the last real level when
   `NA` was present with `decreasing = TRUE`, when no `NA` was present at
   all, or erroring on `character(0)`. The `NA` level is now removed
