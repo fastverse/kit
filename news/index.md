@@ -4,6 +4,16 @@
 
 #### Bug Fixes
 
+- Fix [`topn()`](https://fastverse.org/kit/reference/topn.md) silently
+  ignoring unregistered [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html)
+  methods for classed numeric vectors:
+  [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) is now evaluated in the
+  base namespace, whose parent is the global environment, so top-level
+  and attached-package methods are used, a caller’s local `xtfrm` cannot
+  shadow the base generic, and the result still matches
+  [`order()`](https://rdrr.io/r/base/order.html)
+  ([\#111](https://github.com/fastverse/kit/issues/111)).
+
 - Fix
   [`vswitch()`](https://fastverse.org/kit/reference/vswitch.md)/[`nswitch()`](https://fastverse.org/kit/reference/vswitch.md)
   with `checkEnc = TRUE` when the first string is already UTF-8 but
