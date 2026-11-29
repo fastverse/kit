@@ -275,8 +275,13 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
     UNPROTECT(nprotect);
     return ans;
   }
-  const R_xlen_t budget = 8 * len1;
-  R_xlen_t work = 0;
+  // Random input costs about n^2*ln(len1/n) rescan comparisons: at
+  // len1 = 2e6 and n = 1500 that is ~16.2M, just over 8*len1, which forced a
+  // full radix sort. 16*len1 keeps random input on the scan, and adversarial
+  // input still bails out. 'double' keeps the counter wide on 32-bit builds,
+  // where R_xlen_t is a 32-bit int and 16*len1 can overflow.
+  const double budget = 16.0 * (double)len1;
+  double work = 0;
   SEXP ans = PROTECT(allocVector(INTSXP, len0));
   int *restrict pans = INTEGER(ans);
   int tmp;
