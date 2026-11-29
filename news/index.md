@@ -4,6 +4,14 @@
 
 #### Bug Fixes
 
+- Fix
+  [`funique()`](https://fastverse.org/kit/reference/funique.md)/[`fduplicated()`](https://fastverse.org/kit/reference/funique.md)/[`uniqLen()`](https://fastverse.org/kit/reference/funique.md)
+  on zero-column data frames: they read the first column before checking
+  for columns, so frames with rows but no columns did an out-of-bounds
+  read. They now count rows from `row.names`.
+  [`countOccur()`](https://fastverse.org/kit/reference/count.md) now
+  gives a clear error instead of reading a missing column.
+
 - Fix [`topn()`](https://fastverse.org/kit/reference/topn.md) silently
   ignoring unregistered [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html)
   methods for classed numeric vectors:
