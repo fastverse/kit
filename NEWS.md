@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `getData()` on POSIX reporting `* Cleaning shared memory mapping...ERROR` after a successful read when another reader had already unlinked the shared memory object. An already-removed name now counts as cleaned up, so readers that attached before the first unlink return their data (#118).
+
 - Fix `charToFact(..., addNA = FALSE)` dropping the last real level when `NA` was present with `decreasing = TRUE`, when no `NA` was present at all, or erroring on `character(0)`. The `NA` level is now removed before the lookup table is built, so every real level survives; `addNA = TRUE` behaviour is unchanged.
 
 - Fix `shareData()` on POSIX letting `clearData()` on an older pointer unlink a newer object created by re-sharing the same name: a fresh ownership token is now written on every mapping write, so the older pointer only cleans up its own view. After a re-share, call `getData()` or remove the shared memory object to free it (#55 follow-up).
