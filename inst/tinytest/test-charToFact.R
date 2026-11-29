@@ -39,6 +39,17 @@ x1 = sample(c(letters,LETTERS),1e2,TRUE)
   expect_identical(charToFact(c("a","b",NA,"a"), addNA=FALSE), as.factor(c("a","b",NA,"a")), info="charToFact-0021.009")
 
 
+  expect_identical(charToFact(c("a","b"), addNA=FALSE), as.factor(c("a","b")), info="charToFact-0021.016")
+
+
+  expect_identical(charToFact(c("b","a",NA,"c"), decreasing=TRUE, addNA=FALSE),
+                   factor(c("b","a",NA,"c"), levels=c("c","b","a")),
+                   info="charToFact-0021.017")
+
+
+  expect_identical(charToFact(character(0), addNA=FALSE), factor(), info="charToFact-0021.018")
+
+
   expect_identical(charToFact(c("a","b",NA,"c")), addNA(as.factor(c("a","b",NA,"c"))), info="charToFact-0021.010")
 
 
@@ -71,5 +82,16 @@ local({
   x <- sample(c(NA_character_, paste0("s", 1:800)), 5000L, TRUE)
   expect_identical(charToFact(x), addNA(as.factor(x)),
                    info = "charToFact-0074.grow-na")
+})
+
+# addNA = FALSE shrinks the levels into a new vector; gctorture makes a
+# missing protection deterministic (same approach as test-topn.R).
+local({
+  expected <- as.factor(c("a", NA))
+  gctorture2(1, 0, inhibit_release = FALSE)
+  on.exit(gctorture2(0, 0), add = TRUE)
+  actual <- charToFact(c("a", NA), addNA = FALSE)
+  gctorture2(0, 0)
+  expect_identical(actual, expected, info = "charToFact-0117.gctorture")
 })
 
