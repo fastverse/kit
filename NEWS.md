@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `charToFact(..., addNA = FALSE)` dropping the last real level when `NA` was present with `decreasing = TRUE`, when no `NA` was present at all, or erroring on `character(0)`. The `NA` level is now removed before the lookup table is built, so every real level survives; `addNA = TRUE` behaviour is unchanged.
+
 - Fix `funique()`/`fduplicated()`/`uniqLen()` on zero-column data frames: they read the first column before checking for columns, so frames with rows but no columns did an out-of-bounds read. They now count rows from `row.names`. `countOccur()` now gives a clear error instead of reading a missing column.
 
 - Fix `topn()` silently ignoring unregistered `xtfrm()` methods for classed numeric vectors: `xtfrm()` is now evaluated in the base namespace, whose parent is the global environment, so top-level and attached-package methods are used, a caller's local `xtfrm` cannot shadow the base generic, and the result still matches `order()` (#111).

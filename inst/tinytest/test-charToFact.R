@@ -84,3 +84,14 @@ local({
                    info = "charToFact-0074.grow-na")
 })
 
+# addNA = FALSE shrinks the levels into a new vector; gctorture makes a
+# missing protection deterministic (same approach as test-topn.R).
+local({
+  expected <- as.factor(c("a", NA))
+  gctorture2(1, 0, inhibit_release = FALSE)
+  on.exit(gctorture2(0, 0), add = TRUE)
+  actual <- charToFact(c("a", NA), addNA = FALSE)
+  gctorture2(0, 0)
+  expect_identical(actual, expected, info = "charToFact-0117.gctorture")
+})
+

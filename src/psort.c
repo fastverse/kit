@@ -581,7 +581,9 @@ SEXP charToFactR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, 
   const int xlen = (int)XLENGTH(x);
   SEXP uVals = PROTECT(dupVecSort(x));
   const int n = (int)XLENGTH(uVals);
-  SEXP valSorted = PROTECT(callToSort2(uVals, "quick", dcr, 1));
+  SEXP valSorted = callToSort2(uVals, "quick", dcr, 1);
+  PROTECT_INDEX vIdx;
+  PROTECT_WITH_INDEX(valSorted, &vIdx);
   SEXP *restrict pvalSorted = (SEXP*)STRING_PTR_RO(valSorted);
   
   int NAidx = -1;
@@ -604,11 +606,8 @@ SEXP charToFactR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, 
       }
     }
   } else if (NAidx >= 0) {
-    // addNA = FALSE: remove NA from the levels. Sorted with na.last = TRUE,
-    // but compact from wherever it is so a real level is never dropped.
-    memmove(pvalSorted+NAidx, pvalSorted+NAidx+1,
-            (n - (NAidx + 1))*sizeof(SEXP));
-    valSorted = Rf_xlengthgets(valSorted, n - 1);
+    // addNA = FALSE: sort(na.last = TRUE) puts NA last, so drop the final level.
+    REPROTECT(valSorted = Rf_xlengthgets(valSorted, n - 1), vIdx);
   }
 
   int *restrict lookupTable = buildTable(valSorted);
