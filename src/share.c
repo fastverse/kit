@@ -233,11 +233,15 @@ static void releaseReadMapping(struct READ_MAPPING *state, bool unlink_names) {
   }
   if (unlink_names) {
     if (state->name_addr != NULL) {
-      if (shm_unlink(state->name_addr) == -1) state->cleanup_failed = true;
+      if (shm_unlink(state->name_addr) == -1 && errno != ENOENT) {
+        state->cleanup_failed = true;
+      }
       state->name_addr = NULL;
     }
     if (state->name_length != NULL) {
-      if (shm_unlink(state->name_length) == -1) state->cleanup_failed = true;
+      if (shm_unlink(state->name_length) == -1 && errno != ENOENT) {
+        state->cleanup_failed = true;
+      }
       state->name_length = NULL;
     }
   }
