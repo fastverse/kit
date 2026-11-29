@@ -12,6 +12,9 @@ set.seed(123)
 
 x = c(0L,1L,2L,NA_integer_)
 
+# string .Call() stays compatible with packages that used the registered names
+expect_identical(.Call("CcountR", 1:3, 2L), 1L, info="count-string-Call")
+
   expect_identical(countNA(x), sum(is.na(x)), info="countNA-0012.001")
 
 

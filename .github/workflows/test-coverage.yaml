@@ -26,7 +26,8 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::covr, any::xml2, any::pkgbuild
+          # covr 4.0.0 moved pkgbuild/pkgload to Suggests but uses them at runtime.
+          extra-packages: any::covr, any::pkgbuild, any::pkgload, any::xml2
           needs: coverage
 
       - name: Test coverage
