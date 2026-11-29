@@ -66,7 +66,13 @@ shmName = function(map_name) {
   if (!is.character(map_name) || length(map_name) != 1L || is.na(map_name) || !nzchar(map_name)) {
     stop("Argument 'map_name' must be a single non-empty, non-missing string.")
   }
-  sub("^/*", "/", map_name)
+  map_name = sub("^/*", "/", map_name)
+  # 27 = leading slash + 26 name bytes; macOS allows 31 bytes once "_key" is appended
+  if (grepl("darwin", R.version$platform, ignore.case = TRUE) &&
+      nchar(map_name, type = "bytes") > 27L) {
+    stop("On macOS, 'map_name' must be at most 26 characters because kit appends '_key' to the shared-memory name.")
+  }
+  map_name
 }
 
 checkVerbose = function(verbose) {

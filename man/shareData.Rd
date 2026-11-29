@@ -35,7 +35,7 @@ clearData(x, verbose=FALSE)
 Sharing works only on one machine and for the same user. It does not send data over a network. Use the same \R version and the same version of \pkg{kit} when possible. External pointers and connections do not survive. Environments are copied, not shared.
 
 \strong{Memory limits.}
-The operating system limits shared memory. On Linux, \code{/dev/shm} is often smaller than RAM, especially in containers. A large object can thus fail even when the machine has enough memory.
+The operating system limits shared memory. On Linux, \code{/dev/shm} is often smaller than RAM, especially in containers. A large object can thus fail even when the machine has enough memory. On macOS, \code{map_name} must be at most 26 characters: \pkg{kit} appends \code{_key} to the name, and the platform limit is 31 bytes including the leading slash (the terminating NUL is not counted).
 
 The functions are currently tested on POSIX platforms (with \code{shm_open}) and Windows (with named file mappings). Other platforms are untested.
 }

@@ -12,6 +12,15 @@ expect_error(shareData(mtcars, "share59", verbose = "yes"), pattern = "Argument 
 expect_error(getData(""), pattern = "Argument 'map_name' must be a single non-empty, non-missing string.", fixed = TRUE, info = "share-0059.007 getData empty map_name")
 expect_error(getData(NA_character_), pattern = "Argument 'map_name' must be a single non-empty, non-missing string.", fixed = TRUE, info = "share-0059.008 getData NA map_name")
 expect_error(getData("share59", verbose = NA), pattern = "Argument 'verbose' must be TRUE or FALSE and length 1.", fixed = TRUE, info = "share-0059.009 getData NA verbose")
+if (grepl("darwin", R.version$platform, ignore.case = TRUE)) {
+  long_name <- strrep("a", 27L)
+  expect_error(shareData(1:3, long_name),
+               pattern = "On macOS, 'map_name' must be at most 26 characters",
+               fixed = TRUE, info = "share-0059.010 macOS name limit")
+  expect_error(getData(long_name),
+               pattern = "On macOS, 'map_name' must be at most 26 characters",
+               fixed = TRUE, info = "share-0059.011 macOS name limit getData")
+}
 expect_error(clearData(1), pattern = "Argument 'x' must be an external pointer like the one returned by shareData().", fixed = TRUE, info = "share-0055.001 clearData invalid pointer")
 
 map_name <- paste0("/kit55-", Sys.getpid())
@@ -31,6 +40,18 @@ x <- tryCatch(shareData(1:10, map_name), error = function(err) NULL)
 if (is.null(x)) exit_file("shared memory unavailable - skipping shareData re-share test")
 expect_identical(getData(map_name), 1:10, info = "share-0055.004 re-share after clear")
 expect_true(clearData(x), info = "share-0055.005 re-share clearData")
+
+if (grepl("darwin", R.version$platform, ignore.case = TRUE)) {
+  # 26 bytes is the largest name that leaves room for "_key" under the 31-byte limit
+  limit_name <- strrep("k", 26L)
+  limit <- shareData(1:3, limit_name)
+  expect_identical(getData(limit_name), 1:3, info = "share-0059.012 macOS 26-byte name")
+  expect_true(clearData(limit), info = "share-0059.013 macOS 26-byte name cleanup")
+  slash_name <- paste0("/", strrep("l", 26L))
+  limit <- shareData(1:3, slash_name)
+  expect_identical(getData(slash_name), 1:3, info = "share-0059.014 macOS long name with leading slash")
+  expect_true(clearData(limit), info = "share-0059.015 macOS long name with leading slash cleanup")
+}
 
 size_name <- paste0("/kit55-size-", Sys.getpid())
 small <- tryCatch(shareData(1:3, size_name), error = function(err) NULL)
