@@ -4,6 +4,15 @@
 
 #### Bug Fixes
 
+- Fix integer [`psum()`](https://fastverse.org/kit/reference/psum.md)
+  silently wrapping on overflow. Running sums are now checked past the
+  integer range (and against `INT_MIN`, which is `NA` in R), so
+  `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base’s
+  “NAs produced by integer overflow” warning, and overflow is sticky
+  (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer
+  trigger a spurious overflow warning. The double and complex paths are
+  unchanged ([\#129](https://github.com/fastverse/kit/issues/129)).
+
 - Fix [`getData()`](https://fastverse.org/kit/reference/shareData.md) on
   POSIX reporting `* Cleaning shared memory mapping...ERROR` after a
   successful read when another reader had already unlinked the shared
