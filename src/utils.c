@@ -684,8 +684,11 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
 SEXP countOccurDataFrameR(SEXP x) { // move to matrix if possible (change hash algo)
   const SEXP *restrict px = SEXPPTR_RO(x);
   const R_xlen_t len_x = xlength(x);
+  if (len_x == 0) {
+    error("Data frame has no columns.");
+  }
   const R_xlen_t len_i = xlength(px[0]);
-  if (len_i > INT_MAX || (len_x > 0 && len_i > INT_MAX / len_x)) { // the row ids h[id] = (int) i + 1 and the (int) casts in allocMatrix below truncate above INT_MAX
+  if (len_i > INT_MAX || len_i > INT_MAX / len_x) { // the row ids h[id] = (int) i + 1 and the (int) casts in allocMatrix below truncate above INT_MAX
     error("Length of 'x' is too large. (Long vector not supported yet)");
   }
   SEXP mlv = PROTECT(allocMatrix(INTSXP, (int)len_i, (int)len_x));
@@ -748,9 +751,12 @@ SEXP countOccurDataFrameR(SEXP x) { // move to matrix if possible (change hash a
 SEXP dfToMatrix(SEXP df) {
   const SEXP *restrict px = SEXPPTR_RO(df);
   const R_xlen_t len_x = xlength(df);
+  if (len_x == 0) {
+    error("Data frame has no columns.");
+  }
   const R_xlen_t len_i = xlength(px[0]);
   const SEXPTYPE tx = UTYPEOF(px[0]);
-  if (len_x > 0 && len_i > INT_MAX / len_x) { // the flat index j + i*len_i overflows int below
+  if (len_i > INT_MAX / len_x) { // the flat index j + i*len_i overflows int below
     error("Length of 'x' is too large. (Long vector not supported yet)");
   }
   SEXP mlv = PROTECT(allocMatrix(tx, (int)len_i, (int)len_x));
