@@ -76,7 +76,10 @@ survive. Environments are copied, not shared.
 
 **Memory limits.** The operating system limits shared memory. On Linux,
 `/dev/shm` is often smaller than RAM, especially in containers. A large
-object can thus fail even when the machine has enough memory.
+object can thus fail even when the machine has enough memory. On macOS,
+`map_name` must be at most 26 characters: kit appends `_key` to the
+name, and the platform limit is 31 bytes including the leading slash
+(the terminating NUL is not counted).
 
 The functions are currently tested on POSIX platforms (with `shm_open`)
 and Windows (with named file mappings). Other platforms are untested.

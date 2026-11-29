@@ -75,7 +75,7 @@
 </dl><p><strong>Scope.</strong>
 Sharing works only on one machine and for the same user. It does not send data over a network. Use the same <span style="R">R</span> version and the same version of <span class="pkg">kit</span> when possible. External pointers and connections do not survive. Environments are copied, not shared.</p>
 <p><strong>Memory limits.</strong>
-The operating system limits shared memory. On Linux, <code>/dev/shm</code> is often smaller than RAM, especially in containers. A large object can thus fail even when the machine has enough memory.</p>
+The operating system limits shared memory. On Linux, <code>/dev/shm</code> is often smaller than RAM, especially in containers. A large object can thus fail even when the machine has enough memory. On macOS, <code>map_name</code> must be at most 26 characters: <span class="pkg">kit</span> appends <code>_key</code> to the name, and the platform limit is 31 bytes including the leading slash (the terminating NUL is not counted).</p>
 <p>The functions are currently tested on POSIX platforms (with <code>shm_open</code>) and Windows (with named file mappings). Other platforms are untested.</p>
     </div>
     <div class="section level2">
