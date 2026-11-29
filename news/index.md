@@ -4,6 +4,12 @@
 
 #### Bug Fixes
 
+- Fix `charToFact(..., addNA = FALSE)` dropping the last real level when
+  `NA` was present with `decreasing = TRUE`, when no `NA` was present at
+  all, or erroring on `character(0)`. The `NA` level is now removed
+  before the lookup table is built, so every real level survives;
+  `addNA = TRUE` behaviour is unchanged.
+
 - Fix [`shareData()`](https://fastverse.org/kit/reference/shareData.md)
   on POSIX letting
   [`clearData()`](https://fastverse.org/kit/reference/shareData.md) on
