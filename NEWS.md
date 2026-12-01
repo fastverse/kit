@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `psort()` on all-unique character input with `NA`: with `decreasing = TRUE`, `na.last = TRUE` left `NA` at the front, `na.last = FALSE` (with `c.locale = FALSE`) moved it to the back, and `na.last = NA` could keep it. `NA` is now moved to the requested end before removal, matching base `sort()` for both `c.locale` values (#132).
+
 - Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with a single argument: the one-argument fast path now maps `NA` to `FALSE`, matching base `any()` and the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is `c(FALSE, FALSE)` (#131).
 
 - Fix `nif()` segfaulting when called without condition/value pairs (e.g. `nif()` or `nif(default = 1)`): the argument count is now validated before any pair is read, and the call errors with a clear message (#130).
