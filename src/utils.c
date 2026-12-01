@@ -45,25 +45,62 @@ SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
   if (nlvl != xlength(new_lvl)) {
     error("'old' and 'new' are not the same length.");
   }
+  if (nlvl == 0) {
+    return x;
+  }
+  if (nlvl > INT_MAX) { // # nocov
+    error("Long vector not supported yet."); // # nocov
+  }
   const bool absent = !LOGICAL(skip_absent)[0];
   SEXP xchar = PROTECT(getAttrib(x, R_LevelsSymbol));
   const R_xlen_t nx = xlength(xchar);
-  for (ssize_t j=0; j<nlvl; ++j) {
-    for (ssize_t i=0; i<nx; ++i) {
-      if (STRING_ELT(xchar, i) == STRING_ELT(old_lvl, j)) {
-        SET_STRING_ELT(xchar, i, STRING_ELT(new_lvl, j));
-        goto label;
-      }
+  SEXP newlvl = PROTECT(duplicate(xchar));
+
+  // Hash 'old' once so the levels are scanned once. The replacement is built
+  // on a copy, so a missing 'old' or a colliding 'new' leaves 'x' untouched.
+  size_t M = 256;
+  int K = 8;
+  while (M < 2U * (size_t) nlvl) {
+    M <<= 1;
+    K++;
+  }
+  int *h = (int*) R_Calloc(M, int);
+  unsigned char *matched = (unsigned char*) R_Calloc((size_t) nlvl, unsigned char);
+  for (R_xlen_t j = 0; j < nlvl; ++j) {
+    size_t id = HASH((intptr_t) STRING_ELT(old_lvl, j), K);
+    while (h[id]) {
+      id++; id %= M;
     }
-    if (absent) {
+    h[id] = (int) j + 1;
+  }
+  for (R_xlen_t i = 0; i < nx; ++i) {
+    const SEXP lvl = STRING_ELT(xchar, i);
+    size_t id = HASH((intptr_t) lvl, K);
+    while (h[id]) {
+      const int j = h[id] - 1;
+      if (STRING_ELT(old_lvl, j) == lvl) {
+        SET_STRING_ELT(newlvl, i, STRING_ELT(new_lvl, j));
+        matched[j] = 1;
+        break;
+      }
+      id++; id %= M;
+    }
+  }
+  for (R_xlen_t j = 0; j < nlvl; ++j) {
+    if (!matched[j] && absent) {
+      R_Free(h);
+      R_Free(matched);
       error("Element '%s' of 'old' does not exist in 'x'.", RCHAR(old_lvl, j));
     }
-    label:;
   }
-  SEXP ans = PROTECT(duplicate(x));
-  setAttrib(ans, R_LevelsSymbol, xchar);
+  R_Free(h);
+  R_Free(matched);
+  if (any_duplicated(newlvl, FALSE)) {
+    error("'new' introduces duplicated levels in 'x'. Please make sure no duplicated values are introduced.");
+  }
+  setAttrib(x, R_LevelsSymbol, newlvl);
   UNPROTECT(2);
-  return ans;
+  return x;
 }
 
 SEXP countR(SEXP x, SEXP y) {
