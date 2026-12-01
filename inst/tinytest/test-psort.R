@@ -227,6 +227,13 @@ local({
 })
 
 
+# issue #141: the C entry point no longer takes the dead `index` argument.
+local({
+  s <- getNativeSymbolInfo("CcpsortR", PACKAGE = "kit")
+  expect_identical(.Call(s, c("b", "a", "a"), FALSE, 1L, NA, NULL, TRUE),
+                   c("a", "a", "b"), info = "psort-0141.c-args")
+})
+
 # Very long shared prefixes exceed the C radix recursion depth; fall back to
 # base sort instead of aborting with a C stack overflow.
 local({

@@ -405,7 +405,7 @@ extern SEXP countR(SEXP x, SEXP y);
 extern SEXP countNAR(SEXP x);
 extern SEXP countOccurR(SEXP x);
 extern SEXP countOccurDataFrameR(SEXP x);
-extern SEXP cpsortR(SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP index, SEXP clocale);
+extern SEXP cpsortR(SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP clocale);
 extern SEXP dfToMatrix(SEXP df);
 extern SEXP dupR(SEXP x, SEXP uniq, SEXP fromLast);
 extern SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast);
