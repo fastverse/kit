@@ -345,13 +345,19 @@ SEXP pprodR(SEXP na, SEXP args) {
       Rcomplex *pa = COMPLEX(cpl_a);
       if (narm) {
         for (ssize_t j = 0; j < len0; ++j) {
-          pans[j].r = ISNAN_COMPLEX(pa[j]) ? pans[j].r : (pans[j].r * pa[j].r - pans[j].i * pa[j].i);
-          pans[j].i = ISNAN_COMPLEX(pa[j]) ? pans[j].i : (pans[j].r * pa[j].i + pans[j].i * pa[j].r);
+          if (!ISNAN_COMPLEX(pa[j])) {
+            const double re = pans[j].r * pa[j].r - pans[j].i * pa[j].i;
+            const double im = pans[j].r * pa[j].i + pans[j].i * pa[j].r;
+            pans[j].r = re;
+            pans[j].i = im;
+          }
         }
       } else {
         for (ssize_t j = 0; j < len0; ++j) {
-          pans[j].r = pans[j].r * pa[j].r - pans[j].i * pa[j].i;
-          pans[j].i = pans[j].r * pa[j].i + pans[j].i * pa[j].r;
+          const double re = pans[j].r * pa[j].r - pans[j].i * pa[j].i;
+          const double im = pans[j].r * pa[j].i + pans[j].i * pa[j].r;
+          pans[j].r = re;
+          pans[j].i = im;
         }
       }
     }
