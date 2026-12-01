@@ -397,9 +397,9 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
   if (!IS_BOOL(decreasing)) {
     error("Argument 'decreasing' must be TRUE or FALSE.");
   }
-  /*if (!IS_BOOL(index)) {
-    error("Argument 'index.return' must be TRUE or FALSE.");
-  }*/
+  if (asLogical(index)) {
+    error("Argument 'index' is not supported.");
+  }
   if (!IS_LOGICAL(nalast)) {
     error("Argument 'na.last' must be TRUE, FALSE or NA.");
   }
@@ -411,7 +411,6 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
   }
   
   const int na_pos = asLogical(nalast);
-  const int cindex = asLogical(index);
   const int dcr    = asLogical(decreasing);
   const int cl     = asLogical(clocale);
   if (XLENGTH(x) > INT_MAX) {
@@ -424,16 +423,10 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
   
   const int early = xlen == n;
   SEXP valSorted = early ? (
-    cindex ? PROTECT(callToOrder(uVals, "shell", dcr, na_pos)) :
-             (cl ? (dcr ? PROTECT(rsortrev(uVals)) : PROTECT(rsort(uVals))) :
-                   PROTECT(callToSort2(uVals, "quick", dcr, na_pos)))
+    cl ? (dcr ? PROTECT(rsortrev(uVals)) : PROTECT(rsort(uVals))) :
+         PROTECT(callToSort2(uVals, "quick", dcr, na_pos))
   ) : ( cl ? PROTECT(rsort(uVals)) : 
              PROTECT(callToSort(uVals, "quick")));
-
-  /*if (early && cindex) {
-    UNPROTECT(2);
-    return valSorted;
-  }*/
   
   SEXP *restrict pvalSorted = (SEXP*)STRING_PTR_RO(valSorted);
   const int nlen = (int)XLENGTH(valSorted);
@@ -483,10 +476,8 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
   int nth = asInteger(nthread);
   nth = nth > max_thread ? max_thread : (nth < min_thread ? min_thread : nth); //revisit this
   
-  SEXP ans = PROTECT(allocVector(cindex ? INTSXP : STRSXP, xlen));
-  if (!cindex) {
-    copyMostAttrib(x, ans);
-  }
+  SEXP ans = PROTECT(allocVector(STRSXP, xlen));
+  copyMostAttrib(x, ans);
   
   int *restrict pos = (int*)R_alloc(n, sizeof(int));
   memset(pos, 0, n*sizeof(int));
@@ -517,46 +508,24 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
     }
   }
   
-  /*if (cindex) {
-    int *restrict pans = INTEGER(ans);
-    for (int j=0; j<xlen; ++j) {
-      pans[pos[lv[j]]++] = j + 1;
-    }
-    if (na_pos == NA_LOGICAL) {
-      int ct = 0;
-      for (int i = xlen-1; i >= 0; --i) {
-        if( px[pans[i]-1] == NA_STRING) {
-          ct++;
-        } else {
-          break;
-        }
-      }
-      if (ct > 0) {
-        ans = Rf_xlengthgets(ans, xlen-ct);
+  for (int j = 0; j < xlen; ++j) {
+    SET_STRING_ELT(ans, pos[lv[j]]++ , px[j]);
+  }
+  if (na_pos == NA_LOGICAL) {
+    const SEXP *restrict pa = STRING_PTR_RO(ans);
+    int ct = 0;
+    for (int i = xlen-1; i >= 0; --i) {
+      if(pa[i] == NA_STRING) {
+        ct++;
+      } else {
+        break;
       }
     }
-  } else {*/
-    for (int j = 0; j < xlen; ++j) {
-      SET_STRING_ELT(ans, pos[lv[j]]++ , px[j]);
+    if (ct > 0) {
+      ans = Rf_xlengthgets(ans, xlen-ct);
+      copyMostAttrib(x, ans);
     }
-    if (na_pos == NA_LOGICAL) {
-      const SEXP *restrict pa = STRING_PTR_RO(ans);
-      int ct = 0;
-      for (int i = xlen-1; i >= 0; --i) {
-        if(pa[i] == NA_STRING) {
-          ct++;
-        } else {
-          break;
-        }
-      }
-      if (ct > 0) {
-        ans = Rf_xlengthgets(ans, xlen-ct);
-        if (!cindex) {
-          copyMostAttrib(x, ans);
-        }
-      }
-    }
-  //}
+  }
   UNPROTECT(3);
   return ans;
 }

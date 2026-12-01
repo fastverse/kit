@@ -232,16 +232,25 @@ local({
 local({
   x <- c("b", NA, "c", "a")
   for (cl in c(TRUE, FALSE)) {
-    for (na in c(TRUE, FALSE, NA)) {
-      tag <- paste0("psort-0132.", if (cl) "cl" else "nocl", ".",
-                    if (is.na(na)) "rm" else if (na) "last" else "first")
-      expect_identical(
-        psort(x, decreasing = TRUE, na.last = na, c.locale = cl),
-        sort(x, decreasing = TRUE, na.last = na, method = if (cl) "radix" else "quick"),
-        info = tag
-      )
+    for (dcr in c(TRUE, FALSE)) {
+      for (na in c(TRUE, FALSE, NA)) {
+        tag <- paste0("psort-0132.", if (cl) "cl" else "nocl", ".",
+                      if (dcr) "dec" else "inc", ".",
+                      if (is.na(na)) "rm" else if (na) "last" else "first")
+        expect_identical(
+          psort(x, decreasing = dcr, na.last = na, c.locale = cl),
+          sort(x, decreasing = dcr, na.last = na, method = if (cl) "radix" else "quick"),
+          info = tag
+        )
+      }
     }
   }
+  expect_error(
+    .Call(kit:::CcpsortR, x, TRUE, 1L, TRUE, NULL, TRUE, TRUE),
+    pattern = "Argument 'index' is not supported.",
+    fixed = TRUE,
+    info = "psort-0132.index"
+  )
 })
 
 # Very long shared prefixes exceed the C radix recursion depth; fall back to
