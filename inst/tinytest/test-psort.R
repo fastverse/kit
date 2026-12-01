@@ -228,10 +228,14 @@ local({
 
 
 # issue #141: the C entry point no longer takes the dead `index` argument.
+# The symbol was renamed so stale 7-argument calls fail instead of reading
+# `index` as `c.locale`.
 local({
-  s <- getNativeSymbolInfo("CcpsortR", PACKAGE = "kit")
+  s <- getNativeSymbolInfo("CpsortR", PACKAGE = "kit")
   expect_identical(.Call(s, c("b", "a", "a"), FALSE, 1L, NA, NULL, TRUE),
                    c("a", "a", "b"), info = "psort-0141.c-args")
+  expect_error(getNativeSymbolInfo("CcpsortR", PACKAGE = "kit"),
+               info = "psort-0141.old-symbol")
 })
 
 # Very long shared prefixes exceed the C radix recursion depth; fall back to

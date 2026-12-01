@@ -30,7 +30,7 @@
 
 ### Notes
 
-- Remove the unused `index` argument from the registered `CcpsortR` C entry point and the dead index-building code behind it. The `index = TRUE` path was never reachable from `psort()`, and calling the symbol directly with it errored with `SET_STRING_ELT() can only be applied to a 'character vector'`. Third-party code that passed the argument to the C callable must drop it (#141).
+- Remove the unused `index` argument from the character-sort C routine and the dead index-building code behind it, and rename its registered symbol from `CcpsortR` to `CpsortR`. The `index = TRUE` path was never reachable from `psort()`, and calling the old symbol directly with it errored with `SET_STRING_ELT() can only be applied to a 'character vector'`. The rename makes stale 7-argument calls fail instead of silently reading `index` as `c.locale`; third-party code must use `CpsortR` and drop the argument (#141).
 
 - Speed up `vswitch()` and `nswitch()` when there are many value/output pairs. For more than 8 pairs the implementation builds a value-to-last-pair hash map once and scans `x` in cache-sized blocks instead of comparing `x` against every value. Matching semantics are unchanged: integer/logical `NA` still matches `NA`, doubles/complex canonicalise `-0` and never match `NA`/`NaN`, strings compare `CHARSXP` identity, duplicate values keep the last pair, and threaded results stay deterministic. On 2m elements, 20 values are about 2-2.5x faster and 100 values 4.5-5.7x faster; the value-major path is kept for 8 or fewer pairs.
 
