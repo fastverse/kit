@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `fpos()` and `countOccur()` overflow on inputs too large for their `int` loop indices and search-space sizes. `fpos()` now refuses a matrix larger than `INT_MAX` cells (its search space and offsets are `int`) and a vector longer than `INT_MAX` before allocating the result, and `countOccur()` applies its existing long-vector guard to logical vectors too, so these inputs error with "Long vector not supported yet" instead of wrapping, reading out of bounds or corrupting memory (#138).
+
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 
 - Fix `getData()` on POSIX reporting `* Cleaning shared memory mapping...ERROR` after a successful read when another reader had already unlinked the shared memory object. An already-removed name now counts as cleaned up, so readers that attached before the first unlink return their data (#118).

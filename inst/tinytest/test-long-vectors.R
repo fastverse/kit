@@ -60,6 +60,15 @@ expect_error(fduplicated(bigdf), pattern = "Length of 'x' is too large. (Long ve
 expect_error(countOccur(bigdf),  pattern = "Length of 'x' is too large. (Long vector not supported yet)", fixed = TRUE, info = "longv-0001.012")
 rm(col, bigdf)
 
+# fpos refuses long haystacks before allocating the result or reading input.
+# Both cases use compact ALTREP sequences: a long vector, and a long matrix
+# built by setting dimensions on a sequence, so neither input is materialized.
+expect_error(fpos(1L, seq_len(2^31 + 1)), pattern = "Long vector not supported yet", fixed = TRUE, info = "longv-0001.127")
+bigmat <- seq_len(65537^2)
+dim(bigmat) <- c(65537L, 65537L)
+expect_error(fpos(matrix(TRUE, 1L, 1L), bigmat), pattern = "Long vector not supported yet", fixed = TRUE, info = "longv-0001.128")
+rm(bigmat)
+
 # more than INT_MAX rows on a data.frame (issue #82): row counts are truncated to
 # int inside allocMatrix(INTSXP, (int) rows, (int) cols). Column 1 is a compact
 # sequence ALTREP, so building the data.frame allocates almost nothing: the error
@@ -105,6 +114,8 @@ expect_identical(funique(lg), TRUE, info = "longv-0001.106")
 expect_identical(uniqLen(lg), 1L, info = "longv-0001.107")
 expect_error(fduplicated(lg), pattern = "Long vector not supported yet",
              fixed = TRUE, info = "longv-0001.125")
+expect_error(countOccur(lg), pattern = "Long vector not supported yet",
+             fixed = TRUE, info = "longv-0001.129")
 rm(lg)
 invisible(gc())
 
