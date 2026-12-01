@@ -101,3 +101,15 @@ set.seed(123)
 # 'old' and 'new' may overlap without a transient duplicate (#135).
   expect_identical(setlevels(factor(c("A", "B")), c("A", "B"), c("B", "C")), factor(c("B", "C"), levels = c("B", "C")), info="setlevels-0007.30")
 
+
+# Successful calls change the caller's factor in place (#136).
+  x <- factor(c("A", "B"))
+  setlevels(x, "A", "Z")
+  expect_identical(levels(x), c("Z", "B"), info="setlevels-0007.31")
+
+
+# A 'new' NA colliding with an existing NA level must error and leave 'x' intact (#135).
+  x <- factor(c("A"), levels = c("A", NA), exclude = NULL)
+  expect_error(setlevels(x, "A", NA_character_), pattern = "'new' introduces duplicated levels in 'x'. Please make sure no duplicated values are introduced.", fixed = TRUE, info="setlevels-0007.32")
+  expect_identical(levels(x), c("A", NA), info="setlevels-0007.33")
+

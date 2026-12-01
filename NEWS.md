@@ -2,7 +2,7 @@
 
 ### Bug Fixes
 
-- Fix `setlevels()` corrupting factors: a `new` value colliding with an untouched level produced duplicated levels, and a missing `old` value errored after earlier levels had already been replaced. The replacement is now built and validated on a copy of the levels and installed once, so errors leave `x` unchanged (#135).
+- Fix `setlevels()` corrupting factors: a `new` value colliding with an untouched level produced duplicated levels, and a missing `old` value errored after earlier levels had already been replaced. The replacement is now built and validated on a copy of the levels and installed once, so errors leave `x` unchanged (#135). Overlapping `old` and `new` entries are now applied simultaneously, so a newly set level is not matched again by a later entry.
 
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 
