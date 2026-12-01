@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `shareData()` silently destroying an existing mapping when `map_name` ended in `_key`: the length object of `foo` is stored as `foo_key`, so sharing under `foo_key` overwrote it and `getData("foo")` failed. Names ending in `_key` are now rejected in `shmName()` with a clear error. Objects created under such a name by earlier versions can no longer be read through `getData()`; re-share them under a new name and remove the old mapping with OS tools (#139).
+
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 
 - Fix `getData()` on POSIX reporting `* Cleaning shared memory mapping...ERROR` after a successful read when another reader had already unlinked the shared memory object. An already-removed name now counts as cleaned up, so readers that attached before the first unlink return their data (#118).

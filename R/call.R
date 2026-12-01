@@ -67,6 +67,10 @@ shmName = function(map_name) {
     stop("Argument 'map_name' must be a single non-empty, non-missing string.")
   }
   map_name = sub("^/*", "/", map_name)
+  # the length object of "x" is "x_key", so such a name would overwrite another mapping (#139)
+  if (endsWith(map_name, "_key")) {
+    stop("Argument 'map_name' must not end with '_key' because kit appends '_key' to the shared-memory name.")
+  }
   # 27 = leading slash + 26 name bytes; macOS allows 31 bytes once "_key" is appended
   if (grepl("darwin", R.version$platform, ignore.case = TRUE) &&
       nchar(map_name, type = "bytes") > 27L) {
