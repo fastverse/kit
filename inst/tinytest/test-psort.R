@@ -227,6 +227,23 @@ local({
 })
 
 
+# issue #132: with an all-unique input, NA must go where na.last asks in both
+# locales, including removal when na.last = NA.
+local({
+  x <- c("b", NA, "c", "a")
+  for (cl in c(TRUE, FALSE)) {
+    for (na in c(TRUE, FALSE, NA)) {
+      tag <- paste0("psort-0132.", if (cl) "cl" else "nocl", ".",
+                    if (is.na(na)) "rm" else if (na) "last" else "first")
+      expect_identical(
+        psort(x, decreasing = TRUE, na.last = na, c.locale = cl),
+        sort(x, decreasing = TRUE, na.last = na, method = if (cl) "radix" else "quick"),
+        info = tag
+      )
+    }
+  }
+})
+
 # Very long shared prefixes exceed the C radix recursion depth; fall back to
 # base sort instead of aborting with a C stack overflow.
 local({

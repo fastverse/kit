@@ -4,6 +4,7 @@
 
 - Fix `pprod()` returning a wrong complex product when an imaginary part is nonzero: the complex branch now computes the real and imaginary parts before assigning either, so `pprod(1+2i, 3+4i)` is `-5+10i` (both `na.rm` branches, #133).
 - Fix `pfirst()`/`plast()` with a single argument returning a one-element list instead of the input vector, so `pfirst(1:4)` is `1:4` and a one-column data frame returns its column (#134).
+- Fix `psort()` on all-unique character input with `NA`: with `decreasing = TRUE`, `na.last = TRUE` left `NA` at the front, `na.last = FALSE` (with `c.locale = FALSE`) moved it to the back, and `na.last = NA` could keep it. `NA` is now moved to the requested end before removal, matching base `sort()` for both `c.locale` values (#132).
 
 - Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with a single argument: the one-argument fast path now maps `NA` to `FALSE`, matching base `any()` and the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is `c(FALSE, FALSE)` (#131).
 
