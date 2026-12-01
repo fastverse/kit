@@ -220,6 +220,18 @@ z0 = rnorm(1000L)
   expect_identical(pprod(as.complex(x), as.complex(y), as.complex(z), na.rm = TRUE), as.complex(c(6, 12, 16, 5)), info="pprod-0006.020")
 
 
+  expect_identical(pprod(1+2i, 3+4i), -5+10i, info="pprod-0133.001")
+
+
+  expect_identical(pprod(1+2i, 3+4i, na.rm = TRUE), -5+10i, info="pprod-0133.002")
+
+
+  expect_identical(pprod(c(1+2i, NA_complex_, 2-3i), c(3+4i, 5+6i, -1+2i), na.rm = FALSE), c(-5+10i, NA_complex_, 4+7i), info="pprod-0133.003")
+
+
+  expect_identical(pprod(c(1+2i, NA_complex_, 2-3i), c(3+4i, 5+6i, -1+2i), na.rm = TRUE), c(-5+10i, 5+6i, 4+7i), info="pprod-0133.004")
+
+
   expect_identical(pprod(x, y, z, rep(Inf, 4L), na.rm = FALSE), x*y*z*Inf, info="pprod-0006.021")
 
 

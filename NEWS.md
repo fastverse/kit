@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `pprod()` returning a wrong complex product when an imaginary part is nonzero: the complex branch now computes the real and imaginary parts before assigning either, so `pprod(1+2i, 3+4i)` is `-5+10i` (both `na.rm` branches, #133).
+
 - Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with a single argument: the one-argument fast path now maps `NA` to `FALSE`, matching base `any()` and the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is `c(FALSE, FALSE)` (#131).
 
 - Fix `nif()` segfaulting when called without condition/value pairs (e.g. `nif()` or `nif(default = 1)`): the argument count is now validated before any pair is read, and the call errors with a clear message (#130).
