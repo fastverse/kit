@@ -1,4 +1,4 @@
-# kit 0.0.24 <small>(development version)</small>
+# kit 0.0.22 <small>(development version)</small>
 
 ### Bug Fixes
 
@@ -20,6 +20,10 @@
 
 - Fix `funique()`/`fduplicated()`/`uniqLen()` hashing `-0` and differing `NaN` payloads as distinct doubles. Vector, matrix and data-frame paths now canonicalise doubles the same way `REQUAL` compares them, matching base R.
 
+- Fix `shareData` and `getData` on platforms where `shm_open` requires names to start with a slash, e.g. FreeBSD. Shared memory object names are now normalized on all POSIX platforms as recommended by POSIX. Thanks to @nunotexbsd for raising an issue (#40).
+
+- Fix a mapping leak in `getData` where the wrong region was unmapped during cleanup.
+
 ### Notes
 
 - Speed up `vswitch()` and `nswitch()` when there are many value/output pairs. For more than 8 pairs the implementation builds a value-to-last-pair hash map once and scans `x` in cache-sized blocks instead of comparing `x` against every value. Matching semantics are unchanged: integer/logical `NA` still matches `NA`, doubles/complex canonicalise `-0` and never match `NA`/`NaN`, strings compare `CHARSXP` identity, duplicate values keep the last pair, and threaded results stay deterministic. On 2m elements, 20 values are about 2-2.5x faster and 100 values 4.5-5.7x faster; the value-major path is kept for 8 or fewer pairs.
@@ -27,10 +31,6 @@
 - Speed up `funique()`/`fduplicated()`/`uniqLen()` on data frames and matrices. Row hashes now use a 64-bit rolling mix instead of mixing every cell and mixing again, and a bounded sample estimates cardinality so high-cardinality inputs allocate the final table once while low-cardinality inputs keep the small grow-on-demand table. On 10m rows, 2-column integer data frames improve about 2.5x and mixed integer/double frames about 2.3-2.5x; 2m frames improve 1.5-1.8x. The scalar vector path was left unchanged: it is already faster than `data.table::uniqueN()` and dedicated hash variants stayed under the 20% threshold.
 
 - Add `tools/benchmark-core.R`, a manual benchmark covering 2m/10m elements, 5/20/100 switch values, integer/string/factor/NA inputs, data frames, and 1/2/4 threads. It is not run in CI.
-
-# kit 0.0.23 <small>(2026-11-02)</small>
-
-### Bug Fixes
 
 - Fix `nswitch()` with duplicate values and `nThread > 1`: the outer loop over value/output pairs is now serial and atomic-output pairs are parallelised over the elements of `x`, so the last matching pair wins deterministically. Also fix the list-input/logical-output path reading output element `i` instead of `j` (#63 follow-up).
 
@@ -57,8 +57,6 @@
 - Fix two segfaults found while auditing length handling (#61): `funique`/`uniqLen` on factors containing `NA` read the count table out of bounds (the `NA` code is now kept in its own slot and missing elements are returned in the same order as `base::unique`/`length(unique())`), and `dfToMatrix` refused to bound-check a flat `int` index, so `funique`/`uniqLen` on data.frames with more than `INT_MAX` cells (e.g. 50k columns) wrote out of bounds; such data.frames now raise the standard "Long vector not supported yet" error. Factor codes outside `1..nlevels` (e.g. after `attr(x, "levels")` surgery) no longer index the count table out of bounds either and are returned as `NA` like base; distinct invalid codes collapse into one missing value.
 
 - Guard the mixed-type data.frame paths in `funique`/`fduplicated` (`dupDataFrameR`), `uniqLen` (`dupLenDataFrameR`), and `countOccur` (`countOccurDataFrameR`): with more than `INT_MAX` rows the row count was truncated to `int` inside `allocMatrix()`, so 2^31-2^32 rows errored with R's confusing "negative extents to matrix" message (and above 2^32 rows the mixed `funique`/`uniqLen` logical-column case could write out of bounds, which the per-column 2^30 guard only prevents for other types). These paths now stop up front with the standard "Long vector not supported yet" error, before any allocation, when the rows exceed `INT_MAX` or the matrix would exceed `INT_MAX` cells — the same bound the all-same-type branch has applied to `dfToMatrix()` since the length audit (#61), so the same data.frame now fails the same way regardless of whether its columns share one type (#82).
-
-### Notes
 
 - Mix hashed keys with a 32-bit avalanche before indexing the growable duplicate tables. The previous top-bits-only multiplicative hash mapped sequential integer IDs to only ~16% of the slots in a power-of-two table, so `funique()`/`fduplicated()`/`uniqLen()` fell back to long linear-probe scans on common ID-like data. The tables still start at 256 slots and grow on demand; adding `tools/benchmark-unique.R` keeps this case visible.
 
@@ -87,16 +85,6 @@
 - New test coverage for `fpmin`/`fpmax`/`prange` (`NA`/`NaN` + `na.rm`, `logical < integer < double` promotion, `prange` double-only rule, single list/`data.frame` path), `kit.nThread = 1` vs `2` determinism (`iif`/`vswitch`/`nswitch`/`charToFact`/`psort`), and mixed-encoding `checkEnc`, `funique` `data.table`/`tibble` attributes, `Date`/factor preservation and empty inputs (#63, tests-only, no C changes). Coverage now requires > 90% via Codecov.
 
 - Add a root `.gitignore` for build artifacts (`src/*.o`, `src/kit.so`, the `src/Makevars` that `configure` generates, `*.tar.gz`, `*.Rcheck/`, `cobertura.xml`, `docs/`, and R session junk), so an in-tree `R CMD INSTALL` no longer leaves 13 untracked files that a stray `git add -A` would commit. The `src/Makevars` rule is narrow so the tracked `src/Makevars.in` and `src/Makevars.win` stay visible, and the tracked `cleanup` script is deliberately not ignored: it is what keeps the generated `Makevars` out of the distribution tarball (#78).
-
-# kit 0.0.22 <small>(2026-08-25)</small>
-
-### Bug Fixes
-
-- Fix `shareData` and `getData` on platforms where `shm_open` requires names to start with a slash, e.g. FreeBSD. Shared memory object names are now normalized on all POSIX platforms as recommended by POSIX. Thanks to @nunotexbsd for raising an issue (#40).
-
-- Fix a mapping leak in `getData` where the wrong region was unmapped during cleanup.
-
-### Notes
 
 - File descriptors from `shm_open` are now closed after the mappings are established.
 
