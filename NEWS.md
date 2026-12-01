@@ -2,7 +2,7 @@
 
 ### Bug Fixes
 
-- Fix `funique()`/`fduplicated()`/`uniqLen()`, `count()`, `countOccur()` and `fpos()` treating the same text in different declared encodings as different. Character inputs that mix encodings, or whose encoding differs from the vector they are compared against, are converted to UTF-8 once before hashing/comparing, so latin1 and UTF-8 spellings of the same text match like base R (#137).
+- Fix `funique()`/`fduplicated()`/`uniqLen()`, `count()`, `countOccur()` and `fpos()` treating the same text in different declared encodings as different. Character inputs that mix encodings, or whose encoding differs from the vector they are compared against, are converted to UTF-8 once before hashing/comparing, so latin1 and UTF-8 spellings of the same text match like base R. ASCII and `NA` are ignored when detecting a mix, `bytes`-encoded strings are kept as raw bytes because R cannot translate them, and results keep the original strings (#137).
 
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 

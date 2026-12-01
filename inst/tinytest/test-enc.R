@@ -133,3 +133,16 @@ expect_identical(fduplicated(dfc1), c(FALSE, TRUE), info="enc-064")
 dfmix1 <- data.frame(x = c(u1, l1), y = c(1L, 1L))
 expect_identical(nrow(funique(dfmix1)), 1L, info="enc-065")
 expect_identical(countOccur(dfmix1)$Count, 2L, info="enc-066")
+
+# --- #137: bytes strings are raw bytes and cannot be translated ---
+by1 <- "\xff"
+Encoding(by1) <- "bytes"
+expect_identical(funique(c("a", by1)), c("a", by1), info="enc-067")
+expect_identical(fduplicated(c("a", by1)), c(FALSE, FALSE), info="enc-068")
+expect_identical(count(c("a", by1), by1), 1L, info="enc-069")
+expect_identical(countOccur(c("a", by1))$Count, c(1L, 1L), info="enc-070")
+expect_identical(fpos(by1, c("a", by1)), 2L, info="enc-071")
+expect_identical(count(by1, u1), 0L, info="enc-072")
+# Results keep the first occurrence's declared encoding, like base unique().
+expect_identical(Encoding(funique(c(l1, u1))), "latin1", info="enc-073")
+expect_identical(Encoding(countOccur(c(l1, u1))$Variable), "latin1", info="enc-074")

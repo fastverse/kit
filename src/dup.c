@@ -1239,9 +1239,10 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
       R_Free(h);
       SEXP indx = PROTECT(allocVector(tx, count));
       size_t ct = 0;
+      const SEXP *restrict pxo = STRING_PTR_RO(x); // emit the original strings, not the comparison copy
       for (int i = 0; ct < count; ++i) {
         if (pans[i]) {
-          SET_STRING_ELT(indx, ct++, px[i]);
+          SET_STRING_ELT(indx, ct++, pxo[i]);
         }
       }
       R_Free(pans);
