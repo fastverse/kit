@@ -915,7 +915,7 @@ SEXP pfirstR(SEXP last, SEXP args) {
   if(!IS_BOOL(last)) error("Argument 'na.rm' must be TRUE or FALSE and length 1.");
   
   const int n = length(args);
-  if(n == 1) return args;
+  if(n == 1) return PTR_ETL(args, 0);
   if(n < 1) error("Please supply at least 1 argument. (%d argument supplied)", n);
   
   int nprotect = 1;
