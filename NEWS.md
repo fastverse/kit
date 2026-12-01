@@ -1,5 +1,9 @@
 # kit 0.0.22 <small>(development version)</small>
 
+### Breaking Changes
+
+- The package now requires R 4.2.0 or later. The previous floor was R 3.5.0. R 3.5 to 4.1 are no longer supported, and the pre-3.5 shims are removed from `src/kit.h` (#95).
+
 ### Bug Fixes
 
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
@@ -61,6 +65,10 @@
 - Mix hashed keys with a 32-bit avalanche before indexing the growable duplicate tables. The previous top-bits-only multiplicative hash mapped sequential integer IDs to only ~16% of the slots in a power-of-two table, so `funique()`/`fduplicated()`/`uniqLen()` fell back to long linear-probe scans on common ID-like data. The tables still start at 256 slots and grow on demand; adding `tools/benchmark-unique.R` keeps this case visible.
 
 - Document `?kit` with a package page that explains OpenMP threads, platform support, encoding behavior, and the main functions. Add "OpenMP and threads" and "Platforms" sections to the README, and add `library(kit)` to the first README example (#90).
+
+- Add a test that `shareData()` accepts a `map_name` without a leading slash on all platforms (#95).
+
+- Add weekly and manual CI jobs that run `R CMD check --use-gct` and `R CMD check --use-valgrind`. These checks do not run on pull requests (#95).
 
 - Reduce peak memory in `funique`, `fduplicated`, `uniqLen`, `psort`, and `charToFact` by starting duplicate hash tables at 256 slots and growing them on demand (4x, capped at the previous full-size table) instead of allocating the full table up front. Rehashing re-reads the source values, so results are unchanged; inputs with few unique values use much less memory, while peak memory can be higher at growth boundaries for high-cardinality inputs (#74).
 
