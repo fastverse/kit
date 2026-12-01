@@ -87,6 +87,11 @@ SEXP countR(SEXP x, SEXP y) {
     }
     UNPROTECT(2);
   }
+  int nprotect = 0;
+  if (tx == STRSXP && isEncMismatch(x, y)) {
+    x = PROTECT(enc2UTF8(x)); nprotect++;
+    y = PROTECT(enc2UTF8(y)); nprotect++;
+  }
   R_xlen_t cnt = 0;
   switch(tx) {
   case LGLSXP: {
@@ -136,6 +141,7 @@ SEXP countR(SEXP x, SEXP y) {
   default:
     error("Type %s is not supported.", type2char(tx));
   }
+  UNPROTECT(nprotect);
   return cnt > INT_MAX ? ScalarReal((double)cnt) : ScalarInteger((int)cnt);
 }
 
@@ -491,6 +497,11 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
   } else {
     error("Type %s is not supported.", type2char(tx));
   }
+  int nprotect = 0;
+  SEXP xenc = x;
+  if (tx == STRSXP && isMixEnc(x)) {
+    xenc = PROTECT(enc2UTF8(x)); nprotect++;
+  }
   R_xlen_t count = 0;
   int *restrict h = (int*)calloc(M, sizeof(int));
   SEXP ans_ct = PROTECT(allocVector(INTSXP, n));
@@ -635,7 +646,7 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
     }
   } break;
   case STRSXP: {
-    const SEXP *restrict px = STRING_PTR_RO(x);
+    const SEXP *restrict px = STRING_PTR_RO(xenc);
     size_t id = 0;
     for (int i = 0; i < n; ++i) {
       id = HASH(((intptr_t) px[i] & 0xffffffff), K);
@@ -657,10 +668,11 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
     R_xlen_t ct = 0;
     int *restrict pw = INTEGER(PTR_ETL(ans_f, 1));
     SEXP p0 = PTR_ETL(ans_f, 0);
+    const SEXP *restrict pxo = STRING_PTR_RO(x); // emit the original strings, not the comparison copy
     for (int i = 0; ct < count; ++i) {
       if (pans_l[i]) {
         pw[ct] = pans_ct[i];
-        SET_STRING_ELT(p0, ct++, px[i]);
+        SET_STRING_ELT(p0, ct++, pxo[i]);
       }
     }
   } break;
@@ -677,7 +689,7 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
   INTEGER(rownam)[0] = NA_INTEGER;
   INTEGER(rownam)[1] = -(int)count;
   setAttrib(ans_f, R_RowNamesSymbol, rownam);
-  UNPROTECT(6);
+  UNPROTECT(6 + nprotect);
   return ans_f;
 }
 
@@ -812,15 +824,54 @@ SEXP dfToMatrix(SEXP df) {
   return mlv;
 }
 
+static inline bool kit_char_is_ascii(SEXP s) {
+#ifdef charIsASCII
+  return charIsASCII(s); // O(1) flag, R >= 4.5
+#else
+  const unsigned char *p = (const unsigned char *) CHAR(s);
+  const int n = LENGTH(s);
+  for (int i = 0; i < n; ++i)
+    if (p[i] > 127) return false;
+  return true;
+#endif
+}
+
 bool isMixEnc(SEXP x) {
   const R_xlen_t len = xlength(x);
   if (len <= 1) return false; // length-0/1 cannot be mixed; also avoids px[0] OOB on empty
   const SEXP *px = STRING_PTR_RO(x);
   const cetype_t ces = getCharCE(px[0]);
-  for (R_xlen_t i = 1; i < len; ++i)
-    if(getCharCE(px[i]) != ces)
+  bool mixed = false;
+  for (R_xlen_t i = 1; i < len; ++i) {
+    if (getCharCE(px[i]) != ces) {
+      mixed = true;
+      break;
+    }
+  }
+  if (!mixed) return false; // fast path for the common uniform vector
+  // ASCII and NA are encoding-independent; only a difference between two
+  // non-ASCII encodings needs translation. Skip them so common ASCII+UTF-8
+  // vectors are not copied to UTF-8 when no text can differ.
+  cetype_t text_ce = CE_NATIVE;
+  bool seen = false;
+  for (R_xlen_t i = 0; i < len; ++i) {
+    if (px[i] == NA_STRING) continue;
+    const cetype_t ce = getCharCE(px[i]);
+    if (ce == CE_NATIVE && kit_char_is_ascii(px[i])) continue;
+    if (!seen) {
+      text_ce = ce;
+      seen = true;
+    } else if (ce != text_ce) {
       return true;
+    }
+  }
   return false;
+}
+
+bool isEncMismatch(SEXP x, SEXP y) {
+  if (isMixEnc(x) || isMixEnc(y)) return true;
+  return xlength(x) > 0 && xlength(y) > 0 &&
+         getCharCE(STRING_PTR_RO(x)[0]) != getCharCE(STRING_PTR_RO(y)[0]);
 }
 
 SEXP enc2UTF8(SEXP x) {
@@ -829,7 +880,8 @@ SEXP enc2UTF8(SEXP x) {
   const SEXP *px = STRING_PTR_RO(x);
   bool all_utf8 = true;
   for (R_xlen_t i = 0; i < len; ++i) {
-    if (px[i] != NA_STRING && getCharCE(px[i]) != CE_UTF8) {
+    // ASCII is encoding-independent, so it does not need a new vector.
+    if (px[i] != NA_STRING && getCharCE(px[i]) != CE_UTF8 && !kit_char_is_ascii(px[i])) {
       all_utf8 = false;
       break;
     }
@@ -837,7 +889,8 @@ SEXP enc2UTF8(SEXP x) {
   if (all_utf8) return x;
   SEXP ans = PROTECT(allocVector(STRSXP, len));
   for (R_xlen_t i = 0; i < len; ++i) {
-    SET_STRING_ELT(ans, i, px[i] == NA_STRING ? NA_STRING :
+    // R cannot translate bytes-encoded strings; keep their raw bytes.
+    SET_STRING_ELT(ans, i, px[i] == NA_STRING || getCharCE(px[i]) == CE_BYTES ? px[i] :
                    mkCharCE(translateCharUTF8(px[i]), CE_UTF8));
   }
   UNPROTECT(1);

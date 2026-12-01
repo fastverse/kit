@@ -107,3 +107,42 @@ expect_identical(nswitch(character(0), "a", 1L, default = 0L), integer(0), info=
 expect_identical(nswitch(character(0), "a", 1L, default = 0L, checkEnc = TRUE), integer(0), info="enc-044")
 expect_identical(nswitch(character(0), "a", 1L, default = 0L, checkEnc = FALSE), integer(0), info="enc-045")
 expect_identical(nswitch(character(0), "a", "x", default = "d"), character(0), info="enc-046")
+
+# --- #137: string functions compare text across declared encodings ---
+l1 <- "caf\xE9"
+Encoding(l1) <- "latin1"
+u1 <- enc2utf8(l1)
+expect_identical(funique(c(u1, l1)), u1, info="enc-050")
+expect_identical(fduplicated(c(u1, l1)), c(FALSE, TRUE), info="enc-051")
+expect_identical(uniqLen(c(u1, l1)), 1L, info="enc-052")
+expect_identical(count(c(u1, l1), u1), 2L, info="enc-053")
+expect_identical(count(l1, u1), 1L, info="enc-054")
+expect_identical(countOccur(c(u1, l1))$Variable, u1, info="enc-055")
+expect_identical(countOccur(c(u1, l1))$Count, 2L, info="enc-056")
+expect_identical(fpos(l1, c("a", u1)), 2L, info="enc-057")
+expect_identical(fpos(l1, u1), 1L, info="enc-058")
+expect_identical(fpos(matrix(l1, 1, 1), matrix(c("a", u1), 1, 2)),
+                 matrix(c(1L, 2L), nrow = 1), info="enc-059")
+m1 <- matrix(c(u1, l1), ncol = 1)
+expect_identical(funique(m1), matrix(u1, ncol = 1), info="enc-060")
+expect_identical(fduplicated(m1), c(FALSE, TRUE), info="enc-061")
+expect_identical(uniqLen(m1), 1L, info="enc-062")
+dfc1 <- data.frame(x = c(u1, l1))
+expect_identical(nrow(funique(dfc1)), 1L, info="enc-063")
+expect_identical(fduplicated(dfc1), c(FALSE, TRUE), info="enc-064")
+dfmix1 <- data.frame(x = c(u1, l1), y = c(1L, 1L))
+expect_identical(nrow(funique(dfmix1)), 1L, info="enc-065")
+expect_identical(countOccur(dfmix1)$Count, 2L, info="enc-066")
+
+# --- #137: bytes strings are raw bytes and cannot be translated ---
+by1 <- "\xff"
+Encoding(by1) <- "bytes"
+expect_identical(funique(c("a", by1)), c("a", by1), info="enc-067")
+expect_identical(fduplicated(c("a", by1)), c(FALSE, FALSE), info="enc-068")
+expect_identical(count(c("a", by1), by1), 1L, info="enc-069")
+expect_identical(countOccur(c("a", by1))$Count, c(1L, 1L), info="enc-070")
+expect_identical(fpos(by1, c("a", by1)), 2L, info="enc-071")
+expect_identical(count(by1, u1), 0L, info="enc-072")
+# Results keep the first occurrence's declared encoding, like base unique().
+expect_identical(Encoding(funique(c(l1, u1))), "latin1", info="enc-073")
+expect_identical(Encoding(countOccur(c(l1, u1))$Variable), "latin1", info="enc-074")

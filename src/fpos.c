@@ -242,6 +242,10 @@ SEXP fposMatR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
     }
   } break;
   case STRSXP: {
+    if (isEncMismatch(hsk, ndle)) {
+      hsk = PROTECT(enc2UTF8(hsk)); nprotect++;
+      ndle = PROTECT(enc2UTF8(ndle)); nprotect++;
+    }
     for (i = 0; i < lim_y; ++i) {
     for (j = 0; j < lim_x; ++j) {
       id = 1;
@@ -420,6 +424,10 @@ SEXP fposVectR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
     }
   } break;
   case STRSXP: {
+    if (isEncMismatch(hsk, ndle)) {
+      hsk = PROTECT(enc2UTF8(hsk)); nprotect++;
+      ndle = PROTECT(enc2UTF8(ndle)); nprotect++;
+    }
     for (int i = 0; i < lim_x; ++i) {
       if (i < ti) {
         continue;

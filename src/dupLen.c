@@ -118,6 +118,11 @@ SEXP dupLenDataFrameR(SEXP x) {
 SEXP dupLenMatrixR(SEXP x) {
   const R_xlen_t len_x = ncols(x);
   const R_xlen_t len_i = nrows(x);
+  int enc = 0;
+  SEXP xenc = x;
+  if (UTYPEOF(x) == STRSXP && isMixEnc(x)) {
+    xenc = PROTECT(enc2UTF8(x)); enc = 1;
+  }
   size_t M = 256;
   int K = 8;
   size_t Mbase = 256;
@@ -223,7 +228,7 @@ SEXP dupLenMatrixR(SEXP x) {
     }
   } break;
   case STRSXP : {
-    const SEXP *restrict px = STRING_PTR_RO(x);
+    const SEXP *restrict px = STRING_PTR_RO(xenc);
     rowctx.px = px;
     grow = kit_grow_rows_str;
     for (R_xlen_t i = 0; i < len_i; ++i) {
@@ -250,6 +255,7 @@ SEXP dupLenMatrixR(SEXP x) {
   }
   }
   R_Free(h);
+  if (enc) UNPROTECT(1);
   return ScalarInteger(count);
 }
 
@@ -296,6 +302,11 @@ SEXP dupLenVecR(SEXP x) {
   }
   const R_xlen_t n = xlength(x);
   const SEXPTYPE tx = UTYPEOF(x);
+  int enc = 0;
+  SEXP xenc = x;
+  if (tx == STRSXP && isMixEnc(x)) {
+    xenc = PROTECT(enc2UTF8(x)); enc = 1;
+  }
   int K = 8;
   size_t M = 256;
   size_t Mbase = 256;
@@ -383,7 +394,7 @@ SEXP dupLenVecR(SEXP x) {
     }
   } break;
   case STRSXP: {
-    const SEXP *restrict px = STRING_PTR_RO(x);
+    const SEXP *restrict px = STRING_PTR_RO(xenc);
     size_t id = 0;
     for (int i = 0; i < n; ++i) {
       id = HASH(((intptr_t) px[i] & 0xffffffff), K);
@@ -401,5 +412,6 @@ SEXP dupLenVecR(SEXP x) {
   } break;
   }
   R_Free(h);
+  if (enc) UNPROTECT(1);
   return ScalarInteger(count);
 }
