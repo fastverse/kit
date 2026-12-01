@@ -448,6 +448,7 @@ extern SEXP getMappingObjectR(SEXP MapName, SEXP MapLength, SEXP verboseArg);
 extern SEXP clearMappingObjectR(SEXP ext, SEXP verboseArg);
 
 bool isMixEnc(SEXP x);
+bool isEncMismatch(SEXP x, SEXP y);
 SEXP enc2UTF8(SEXP x);
 void kit_switch_hash(SEXP ans, SEXP x, SEXP values, SEXP outputs, SEXP na,
                      SEXPTYPE type_x, SEXPTYPE type_o, R_xlen_t len_x,

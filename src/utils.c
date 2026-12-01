@@ -87,6 +87,11 @@ SEXP countR(SEXP x, SEXP y) {
     }
     UNPROTECT(2);
   }
+  int nprotect = 0;
+  if (tx == STRSXP && isEncMismatch(x, y)) {
+    x = PROTECT(enc2UTF8(x)); nprotect++;
+    y = PROTECT(enc2UTF8(y)); nprotect++;
+  }
   R_xlen_t cnt = 0;
   switch(tx) {
   case LGLSXP: {
@@ -136,6 +141,7 @@ SEXP countR(SEXP x, SEXP y) {
   default:
     error("Type %s is not supported.", type2char(tx));
   }
+  UNPROTECT(nprotect);
   return cnt > INT_MAX ? ScalarReal((double)cnt) : ScalarInteger((int)cnt);
 }
 
@@ -491,6 +497,11 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
   } else {
     error("Type %s is not supported.", type2char(tx));
   }
+  int nprotect = 0;
+  SEXP xenc = x;
+  if (tx == STRSXP && isMixEnc(x)) {
+    xenc = PROTECT(enc2UTF8(x)); nprotect++;
+  }
   R_xlen_t count = 0;
   int *restrict h = (int*)calloc(M, sizeof(int));
   SEXP ans_ct = PROTECT(allocVector(INTSXP, n));
@@ -635,7 +646,7 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
     }
   } break;
   case STRSXP: {
-    const SEXP *restrict px = STRING_PTR_RO(x);
+    const SEXP *restrict px = STRING_PTR_RO(xenc);
     size_t id = 0;
     for (int i = 0; i < n; ++i) {
       id = HASH(((intptr_t) px[i] & 0xffffffff), K);
@@ -677,7 +688,7 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
   INTEGER(rownam)[0] = NA_INTEGER;
   INTEGER(rownam)[1] = -(int)count;
   setAttrib(ans_f, R_RowNamesSymbol, rownam);
-  UNPROTECT(6);
+  UNPROTECT(6 + nprotect);
   return ans_f;
 }
 
@@ -821,6 +832,12 @@ bool isMixEnc(SEXP x) {
     if(getCharCE(px[i]) != ces)
       return true;
   return false;
+}
+
+bool isEncMismatch(SEXP x, SEXP y) {
+  if (isMixEnc(x) || isMixEnc(y)) return true;
+  return xlength(x) > 0 && xlength(y) > 0 &&
+         getCharCE(STRING_PTR_RO(x)[0]) != getCharCE(STRING_PTR_RO(y)[0]);
 }
 
 SEXP enc2UTF8(SEXP x) {

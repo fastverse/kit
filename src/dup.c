@@ -225,6 +225,11 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
   const R_xlen_t len_x = ncols(x);
   const R_xlen_t len_i = nrows(x);
   const bool buniq = asLogical(uniq);
+  int enc = 0;
+  SEXP xenc = x;
+  if (UTYPEOF(x) == STRSXP && isMixEnc(x)) {
+    xenc = PROTECT(enc2UTF8(x)); enc = 1;
+  }
   SEXP ans = buniq ? R_NilValue : PROTECT(allocVector(LGLSXP, len_i));
   size_t M = 256;
   int K = 8;
@@ -596,7 +601,7 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
     }
   } break;
   case STRSXP : {
-    const SEXP *restrict px = STRING_PTR_RO(x);
+    const SEXP *restrict px = STRING_PTR_RO(xenc);
     rowctx.px = px;
     grow = kit_grow_rows_str;
     if (buniq) {
@@ -702,14 +707,14 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
     }
     R_Free(pans);
     if (idx) {
-      UNPROTECT(1);
+      UNPROTECT(1 + enc);
       return indx;
     }
     SEXP output = PROTECT(subSetRowMatrix(x, indx));
-    UNPROTECT(2);
+    UNPROTECT(2 + enc);
     return output;
   }
-  UNPROTECT(1);
+  UNPROTECT(1 + enc);
   return ans;
 }
 
@@ -842,6 +847,11 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     Kbase = 2;
   } else {
     error("Type %s is not supported.", type2char(tx));
+  }
+  int enc = 0;
+  SEXP xenc = x;
+  if (tx == STRSXP && isMixEnc(x)) {
+    xenc = PROTECT(enc2UTF8(x)); enc = 1;
   }
   size_t count = 0;
   int *restrict h = (int*)R_Calloc(M, int);
@@ -1192,7 +1202,7 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     }
   } break;
   case STRSXP: {
-    const SEXP *restrict px = STRING_PTR_RO(x);
+    const SEXP *restrict px = STRING_PTR_RO(xenc);
     size_t id = 0;
     if (buniq) {
       if (pfromLast) {
@@ -1236,7 +1246,7 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
       }
       R_Free(pans);
       copyMostAttrib(x, indx);
-      UNPROTECT(1);
+      UNPROTECT(1 + enc);
       return indx;
     } else {
       if (pfromLast) {
@@ -1276,7 +1286,7 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     }
   } break;
   }
-  UNPROTECT(1);
+  UNPROTECT(1 + enc);
   return ans;
 }
 
@@ -1310,6 +1320,11 @@ SEXP dupVecIndexOnlyR(SEXP x) {
     Kbase = 2;
   } else {
     error("Type %s is not supported.", type2char(tx)); // # nocov
+  }
+  int enc = 0;
+  SEXP xenc = x;
+  if (tx == STRSXP && isMixEnc(x)) {
+    xenc = PROTECT(enc2UTF8(x)); enc = 1;
   }
   kit_rows_presize(x, n, 1, &M, &K, Mbase, Kbase);
   size_t count = 0;
@@ -1408,7 +1423,7 @@ SEXP dupVecIndexOnlyR(SEXP x) {
     }
   } break;
   case STRSXP: {
-    const SEXP *restrict px = STRING_PTR_RO(x);
+    const SEXP *restrict px = STRING_PTR_RO(xenc);
     size_t id = 0;
     for (int i = 0; i < n; ++i) {
       id = HASH(((intptr_t) px[i] & 0xffffffff), K);
@@ -1428,6 +1443,6 @@ SEXP dupVecIndexOnlyR(SEXP x) {
   } break;
   }
   R_Free(h);
-  UNPROTECT(1);
+  UNPROTECT(1 + enc);
   return ans_i;
 }
