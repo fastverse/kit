@@ -2,7 +2,7 @@
 
 ### Bug Fixes
 
-- Fix `fpos()` and `countOccur()` overflow on inputs too large for their `int` loop indices and search-space sizes. `fpos()` now refuses a matrix larger than `INT_MAX` cells (its search space and offsets are `int`) and a vector longer than `INT_MAX` before allocating the result, and `countOccur()` applies its existing long-vector guard to logical vectors too, so these inputs error with "Long vector not supported yet" instead of wrapping, reading out of bounds or corrupting memory (#138).
+- Fix `fpos()` and `countOccur()` overflow on inputs too large for their `int` loop indices and search-space sizes. `fpos()` now refuses a matrix whose size or search space exceeds `INT_MAX` (its search space, offsets and loop indices are `int`) and a vector whose length or search space exceeds `INT_MAX` before allocating the result, including zero-length needles where the search space is one element larger than the haystack, and `countOccur()` applies its existing long-vector guard to logical vectors too, so these inputs error with "Long vector not supported yet" instead of wrapping, reading out of bounds or corrupting memory (#138).
 
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 
