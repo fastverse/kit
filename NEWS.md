@@ -2,6 +2,10 @@
 
 ### Bug Fixes
 
+- Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with a single argument: the one-argument fast path now maps `NA` to `FALSE`, matching base `any()` and the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is `c(FALSE, FALSE)` (#131).
+
+- Fix `nif()` segfaulting when called without condition/value pairs (e.g. `nif()` or `nif(default = 1)`): the argument count is now validated before any pair is read, and the call errors with a clear message (#130).
+
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 
 - Fix `getData()` on POSIX reporting `* Cleaning shared memory mapping...ERROR` after a successful read when another reader had already unlinked the shared memory object. An already-removed name now counts as cleaned up, so readers that attached before the first unlink return their data (#118).
@@ -25,6 +29,8 @@
 - Fix a mapping leak in `getData` where the wrong region was unmapped during cleanup.
 
 ### Notes
+
+- Remove the unused `index` argument from the character-sort C routine and the dead index-building code behind it, and rename its registered symbol from `CcpsortR` to `CpsortR`. The `index = TRUE` path was never reachable from `psort()`, and calling the old symbol directly with it errored with `SET_STRING_ELT() can only be applied to a 'character vector'`. The rename makes stale 7-argument calls fail instead of silently reading `index` as `c.locale`; third-party code must use `CpsortR` and drop the argument (#141).
 
 - Speed up `vswitch()` and `nswitch()` when there are many value/output pairs. For more than 8 pairs the implementation builds a value-to-last-pair hash map once and scans `x` in cache-sized blocks instead of comparing `x` against every value. Matching semantics are unchanged: integer/logical `NA` still matches `NA`, doubles/complex canonicalise `-0` and never match `NA`/`NaN`, strings compare `CHARSXP` identity, duplicate values keep the last pair, and threaded results stay deterministic. On 2m elements, 20 values are about 2-2.5x faster and 100 values 4.5-5.7x faster; the value-major path is kept for 8 or fewer pairs.
 

@@ -259,6 +259,9 @@ SEXP nifR(SEXP na, SEXP rho, SEXP args) {
             "consisting of logical condition, resulting value pairs (in that order). "
             "Note that argument 'default' must be named explicitly (e.g.: default=0)", n);
   }
+  if (n == 0) {
+    error("Argument '...' must contain at least one value/output pair.");
+  }
   SEXP cons0 = PROTECT(eval(PTR_ETL(args,0),rho));
   SEXP out0 = PROTECT(eval(PTR_ETL(args,1),rho));
   if (isS4(out0)) {
@@ -532,6 +535,9 @@ SEXP nifInternalR(SEXP na, SEXP args) { // # nocov start
     error("Received %d inputs; please supply an even number of arguments in ... "
             "consisting of logical condition, resulting value pairs (in that order). "
             "Note that argument 'default' must be named explicitly (e.g.: default=0)", n);
+  }
+  if (n == 0) {
+    error("Argument '...' must contain at least one value/output pair.");
   }
   SEXP cons0 = PROTECT(PTR_ETL(args,0));
   SEXP out0 = PROTECT(PTR_ETL(args,1));

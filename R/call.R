@@ -56,7 +56,7 @@ pcount      = function(..., value) {
 
 psort = function(x, decreasing = FALSE, na.last = NA, nThread=getOption("kit.nThread"), c.locale = TRUE) {
   if (typeof(x) == "character") {
-    return(.Call(CcpsortR, x, decreasing, nThread, na.last, NULL, FALSE, c.locale))
+    return(.Call(CpsortR, x, decreasing, nThread, na.last, NULL, c.locale))
   }
   warning("Function 'psort' was only implemented for character vectors. Defaulting to base::sort.")
   sort(x, decreasing = decreasing, na.last = na.last,method = if(c.locale) "radix" else "quick")
