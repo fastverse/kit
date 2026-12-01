@@ -108,3 +108,14 @@ base_plast <- function(...) {
 
 
   expect_identical(class(pfirst(as.factor(x1), as.factor(x1))), "factor", info="class-0028.024")
+
+
+# One argument must be returned as the vector, not wrapped in a list (#134)
+  expect_identical(pfirst(1:4), 1:4, info="pfirst-0134.025")
+  expect_identical(plast(1:4), 1:4, info="plast-0134.026")
+  d = as.Date(c("2020-01-01", NA))
+  expect_identical(pfirst(d), d, info="pfirst-0134.027")
+  expect_identical(plast(d), d, info="plast-0134.028")
+  df = data.frame(a = c(1L, 2L, 3L))
+  expect_identical(pfirst(df), df$a, info="pfirst-0134.029")
+  expect_identical(plast(df), df$a, info="plast-0134.030")

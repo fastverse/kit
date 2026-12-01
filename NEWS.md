@@ -2,6 +2,8 @@
 
 ### Bug Fixes
 
+- Fix `pfirst()`/`plast()` with a single argument returning a one-element list instead of the input vector, so `pfirst(1:4)` is `1:4` and a one-column data frame returns its column (#134).
+
 - Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with a single argument: the one-argument fast path now maps `NA` to `FALSE`, matching base `any()` and the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is `c(FALSE, FALSE)` (#131).
 
 - Fix `nif()` segfaulting when called without condition/value pairs (e.g. `nif()` or `nif(default = 1)`): the argument count is now validated before any pair is read, and the call errors with a clear message (#130).
