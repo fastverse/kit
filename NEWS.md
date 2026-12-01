@@ -1,6 +1,28 @@
 # kit 0.0.22 <small>(development version)</small>
 
+### Breaking Changes
+
+- The package now requires R 4.2.0 or later. The previous floor was R 3.5.0. R 3.5 to 4.1 are no longer supported, and the pre-3.5 shims are removed from `src/kit.h` (#95).
+
 ### Bug Fixes
+
+- Fix `nif()` segfaulting when called without condition/value pairs (e.g. `nif()` or `nif(default = 1)`): the argument count is now validated before any pair is read, and the call errors with a clear message (#130).
+
+- Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with a single argument: the one-argument fast path now maps `NA` to `FALSE`, matching base `any()` and the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is `c(FALSE, FALSE)` (#131).
+
+- Fix `psort()` on all-unique character input with `NA`: with `decreasing = TRUE`, `na.last = TRUE` left `NA` at the front, `na.last = FALSE` (with `c.locale = FALSE`) moved it to the back, and `na.last = NA` could keep it. `NA` is now moved to the requested end before removal, matching base `sort()` for both `c.locale` values (#132).
+
+- Fix `pprod()` returning a wrong complex product when an imaginary part is nonzero: the complex branch now computes the real and imaginary parts before assigning either, so `pprod(1+2i, 3+4i)` is `-5+10i` (both `na.rm` branches, #133).
+
+- Fix `pfirst()`/`plast()` with a single argument returning a one-element list instead of the input vector, so `pfirst(1:4)` is `1:4` and a one-column data frame returns its column (#134).
+
+- Fix `setlevels()` corrupting factors: a `new` value colliding with an untouched level produced duplicated levels, and a missing `old` value errored after earlier levels had already been replaced. The replacement is now built and validated on a copy of the levels and installed once, so errors leave `x` unchanged (#135). Overlapping `old` and `new` entries are now applied simultaneously, so a newly set level is not matched again by a later entry.
+
+- Fix `funique()`/`fduplicated()`/`uniqLen()`, `count()`, `countOccur()` and `fpos()` treating the same text in different declared encodings as different. Character inputs that mix encodings, or whose encoding differs from the vector they are compared against, are converted to UTF-8 once before hashing/comparing, so latin1 and UTF-8 spellings of the same text match like base R. ASCII and `NA` are ignored when detecting a mix, `bytes`-encoded strings are kept as raw bytes because R cannot translate them, and results keep the original strings (#137).
+
+- Fix `fpos()` and `countOccur()` overflow on inputs too large for their `int` loop indices and search-space sizes. `fpos()` now refuses a matrix whose size or search space exceeds `INT_MAX` (its search space, offsets and loop indices are `int`) and a vector whose length or search space exceeds `INT_MAX` before allocating the result, including zero-length needles where the search space is one element larger than the haystack, and `countOccur()` applies its existing long-vector guard to logical vectors too, so these inputs error with "Long vector not supported yet" instead of wrapping, reading out of bounds or corrupting memory (#138).
+
+- Fix `shareData()` silently destroying an existing mapping when `map_name` ended in `_key`: the length object of `foo` is stored as `foo_key`, so sharing under `foo_key` overwrote it and `getData("foo")` failed. Names ending in `_key` are now rejected in `shmName()` with a clear error. Objects created under such a name by earlier versions can no longer be read through `getData()`; re-share them under a new name and remove the old mapping with OS tools (#139).
 
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 
@@ -25,6 +47,14 @@
 - Fix a mapping leak in `getData` where the wrong region was unmapped during cleanup.
 
 ### Notes
+
+- Add a test that `shareData()` accepts a `map_name` without a leading slash on all platforms (#95).
+
+- Add weekly and manual CI jobs that run `R CMD check --use-gct` and `R CMD check --use-valgrind`. These checks do not run on pull requests (#95).
+
+- Speed up `setlevels()` from quadratic to linear by hashing `old` once and scanning the levels once. The factor's data is no longer duplicated: the levels are changed in place and `x` is returned (#136).
+
+- Remove the unused `index` argument from the character-sort C routine and the dead index-building code behind it, and rename its registered symbol from `CcpsortR` to `CpsortR`. The `index = TRUE` path was never reachable from `psort()`, and calling the old symbol directly with it errored with `SET_STRING_ELT() can only be applied to a 'character vector'`. The rename makes stale 7-argument calls fail instead of silently reading `index` as `c.locale`; third-party code must use `CpsortR` and drop the argument (#141).
 
 - Speed up `vswitch()` and `nswitch()` when there are many value/output pairs. For more than 8 pairs the implementation builds a value-to-last-pair hash map once and scans `x` in cache-sized blocks instead of comparing `x` against every value. Matching semantics are unchanged: integer/logical `NA` still matches `NA`, doubles/complex canonicalise `-0` and never match `NA`/`NaN`, strings compare `CHARSXP` identity, duplicate values keep the last pair, and threaded results stay deterministic. On 2m elements, 20 values are about 2-2.5x faster and 100 values 4.5-5.7x faster; the value-major path is kept for 8 or fewer pairs.
 
