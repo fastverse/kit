@@ -1,6 +1,6 @@
 # Changelog
 
-## kit 0.0.24 (development version)
+## kit 0.0.22 (development version)
 
 #### Bug Fixes
 
@@ -80,6 +80,15 @@
   matrix and data-frame paths now canonicalise doubles the same way
   `REQUAL` compares them, matching base R.
 
+- Fix `shareData` and `getData` on platforms where `shm_open` requires
+  names to start with a slash, e.g. FreeBSD. Shared memory object names
+  are now normalized on all POSIX platforms as recommended by POSIX.
+  Thanks to [@nunotexbsd](https://github.com/nunotexbsd) for raising an
+  issue ([\#40](https://github.com/fastverse/kit/issues/40)).
+
+- Fix a mapping leak in `getData` where the wrong region was unmapped
+  during cleanup.
+
 #### Notes
 
 - Speed up [`vswitch()`](https://fastverse.org/kit/reference/vswitch.md)
@@ -110,10 +119,6 @@
 - Add `tools/benchmark-core.R`, a manual benchmark covering 2m/10m
   elements, 5/20/100 switch values, integer/string/factor/NA inputs,
   data frames, and 1/2/4 threads. It is not run in CI.
-
-## kit 0.0.23 (2026-11-02)
-
-#### Bug Fixes
 
 - Fix [`nswitch()`](https://fastverse.org/kit/reference/vswitch.md) with
   duplicate values and `nThread > 1`: the outer loop over value/output
@@ -226,8 +231,6 @@
   the same data.frame now fails the same way regardless of whether its
   columns share one type
   ([\#82](https://github.com/fastverse/kit/issues/82)).
-
-#### Notes
 
 - Mix hashed keys with a 32-bit avalanche before indexing the growable
   duplicate tables. The previous top-bits-only multiplicative hash
@@ -355,21 +358,6 @@
   the tracked `cleanup` script is deliberately not ignored: it is what
   keeps the generated `Makevars` out of the distribution tarball
   ([\#78](https://github.com/fastverse/kit/issues/78)).
-
-## kit 0.0.22 (2026-08-25)
-
-#### Bug Fixes
-
-- Fix `shareData` and `getData` on platforms where `shm_open` requires
-  names to start with a slash, e.g. FreeBSD. Shared memory object names
-  are now normalized on all POSIX platforms as recommended by POSIX.
-  Thanks to [@nunotexbsd](https://github.com/nunotexbsd) for raising an
-  issue ([\#40](https://github.com/fastverse/kit/issues/40)).
-
-- Fix a mapping leak in `getData` where the wrong region was unmapped
-  during cleanup.
-
-#### Notes
 
 - File descriptors from `shm_open` are now closed after the mappings are
   established.
