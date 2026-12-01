@@ -455,7 +455,7 @@ SEXP panyR(SEXP na, SEXP args) {
     pans = LOGICAL(ans);
     const int *restrict pargs0 = LOGICAL(args0);
     for (ssize_t j = 0; j < len0; ++j) {
-      pans[j] = pargs0[j]==NA_LOGICAL ? 1 : pargs0[j]; 
+      pans[j] = pargs0[j] == 1;
     }
   } else {
     ans = PROTECT(duplicate(args0));
