@@ -52,6 +52,12 @@ SEXP dupLenDataFrameR(SEXP x) {
     return ScalarInteger(kit_data_frame_nrows(x) > 0 ? 1 : 0);
   }
   bool allT = true;
+  R_xlen_t len_i = kit_data_frame_nrows(x);
+  if (len_i == 0 && len_x > 0) len_i = xlength(px[0]);
+  if (len_i > INT_MAX || (len_x > 0 && len_i > INT_MAX / len_x)) {
+    error("Length of 'x' is too large. (Long vector not supported yet)");
+  }
+  kit_check_df_columns(x, len_i);
   const SEXPTYPE t0 = UTYPEOF(px[0]); 
   for (int i = 1; i < len_x; ++i) {
     if (UTYPEOF(px[i]) != t0) {
@@ -63,10 +69,6 @@ SEXP dupLenDataFrameR(SEXP x) {
     SEXP output = PROTECT(dupLenMatrixR(PROTECT(dfToMatrix(x))));
     UNPROTECT(2);
     return output;
-  }
-  const R_xlen_t len_i = xlength(px[0]);
-  if (len_i > INT_MAX || (len_x > 0 && len_i > INT_MAX / len_x)) { // the row ids h[id] = (int) i + 1 and the (int) casts in allocMatrix below truncate above INT_MAX
-    error("Length of 'x' is too large. (Long vector not supported yet)");
   }
   SEXP mlv = PROTECT(allocMatrix(INTSXP, (int)len_i, (int)len_x));
   for (R_xlen_t i = 0; i < len_x; ++i) {
@@ -118,6 +120,7 @@ SEXP dupLenDataFrameR(SEXP x) {
 SEXP dupLenMatrixR(SEXP x) {
   const R_xlen_t len_x = ncols(x);
   const R_xlen_t len_i = nrows(x);
+  if (len_x == 0) return ScalarInteger(0);
   size_t M = 256;
   int K = 8;
   size_t Mbase = 256;
@@ -283,7 +286,7 @@ SEXP dupLenVecR(SEXP x) {
     const R_xlen_t xlen = XLENGTH(x);
     R_xlen_t j = 0;
     for (R_xlen_t i = 0; i < xlen; ++i) {
-      const int cs = ((unsigned)px[i] > 1U) ? 2 : px[i];
+      const int cs = (int)kit_lgl_slot(px[i]);
       if (!count[cs]) {
         j++;
         if (j == 3)

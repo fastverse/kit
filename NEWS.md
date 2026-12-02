@@ -2,6 +2,44 @@
 
 ### Bug Fixes
 
+- Fix `psort()` corrupting the sort order and reading out of bounds for latin1 or byte strings whose first byte is `0xFF`; the byte is now mapped to bucket 256 instead of wrapping to bucket 0. Add ascending, descending and random-byte regression tests.
+
+- Fix `funique()`, `fduplicated()`, `uniqLen()` and `countOccur()` crashing or hanging on logical vectors containing codes other than `TRUE`, `FALSE` or `NA` (for example from `readBin(..., "logical", size = 4)`). Invalid codes are folded into the NA slot instead of being used as hash-table indices.
+
+- Fix `funique()`, `fduplicated()`, `uniqLen()` and `countOccur()` on data frames whose first column is longer than the data-frame row count (a matrix column is a valid R data frame column). The row count now comes from the data frame, and matrix, list and raw columns are rejected with a clear error before any column is copied or indexed.
+
+- Fix `iif(..., tprom = TRUE)` mutating caller-owned `no` and `na` vectors and silently relabelling factors with different levels; attributes are only applied to copies, and incompatible factor levels now error. Fix type promotion leaving stale classes and levels, which produced malformed factors and Date-classed character results.
+
+- Fix `psum()` and `pprod()` retaining a Date or other class when promotion produced a complex result.
+
+- Fix `psum()`, `pprod()` and `pmean()` turning an arithmetic `NaN` into `NA` when a later argument was `NA`. `psum()` and `pmean()` also normalise negative zero to match base `sum()` and `mean()`.
+
+- Fix `fpos(..., all = FALSE)` allocating the whole search space instead of one result slot; the first-match path now uses constant memory.
+
+- Fix `psort()`'s non-character fallback for complex vectors by not forcing the unsupported radix method.
+
+- Preserve names, dimensions and dimnames in `iif()`, `nif()`, `fpmin()`, `fpmax()`, `prange()` and row-subset matrices; `copyMostAttrib()` intentionally omits these attributes.
+
+- Fix `count()` treating `NA` as a value for integer, logical and character vectors but not for double and complex vectors; missing values are consistently not counted, and `countNA()` remains the dedicated counter.
+
+- Fix zero-column matrices in `funique()`, `fduplicated()` and `uniqLen()` to match base R (zero rows, zero duplicates and zero unique values).
+
+- Replace the write through a read-only data pointer in the list branch of `pfirst()` with `SET_VECTOR_ELT()`.
+
+- Give `NULL` values in `iif()` and `nif()` a clear error instead of “attempt to set an attribute on NULL”.
+
+- Check the owner and permissions of existing POSIX shared-memory objects before using them, so a local user cannot read or poison another user's `shareData()` object by creating the name first.
+
+- Replace unchecked `malloc`/`calloc` in `psort()` and `countOccur()` with R's checked allocation, and remove `countOccur()`'s unused full-length scratch vector.
+
+- Merge the near-identical `fpmin()` and `fpmax()` implementations into one worker; the duplicated radix routines and row loops were fixed in place and are covered by the new regression tests.
+
+- Make `configure` use `$CC` when choosing the Darwin GCC/Clang runtime, add `-lrt` only on Linux, and always write a fallback `src/Makevars` so an unusual compiler cannot silently produce a serial build.
+
+- Strengthen the tests: only skip `shareData()` tests for a recognized shared-memory availability error, fail re-share errors after a successful first share, and add 156 regression assertions covering all the cases above.
+
+- Add `tools/benchmark-audit.R` for reproducible baseline/patched timing of the hot functions.
+
 - Make string comparison honour declared encodings in `count()`, `pcount()`, `fpos()` and `setlevels()`: the same text stored as latin1 and UTF-8 is now one value, matching base R. `funique()`, `fduplicated()`, `uniqLen()`, `countOccur()` and `charToFact()` gain `checkEnc` to do the same; it defaults to `FALSE` so the previous fast internal-string path is unchanged unless mixed encodings are requested explicitly.
 
 - Fix `nif()` evaluating the first condition twice and evaluating later pair outputs even when their condition can never match. The first pair now reuses its already evaluated condition and value, and an unused pair can no longer run side effects or `stop()`.

@@ -56,7 +56,54 @@
 
 /* Row count for a data frame; getAttrib expands compact c(NA, -n) row names. */
 static inline R_xlen_t kit_data_frame_nrows(SEXP x) {
-  return XLENGTH(getAttrib(x, R_RowNamesSymbol));
+  SEXP rownames = getAttrib(x, R_RowNamesSymbol);
+  return rownames == R_NilValue ? 0 : XLENGTH(rownames);
+}
+
+/* Logical vectors normally contain FALSE, TRUE or NA. readBin() can produce
+   other codes; fold them into the NA slot instead of using them as indices. */
+static inline unsigned kit_lgl_slot(int v) {
+  const unsigned u = (unsigned) v;
+  return u > 1U ? 2U : u;
+}
+
+/* copyMostAttrib() deliberately skips names, dim and dimnames. */
+static inline void kit_copy_names_dim(SEXP from, SEXP to) {
+  SEXP names = getAttrib(from, R_NamesSymbol);
+  if (names != R_NilValue) setAttrib(to, R_NamesSymbol, names);
+  SEXP dim = getAttrib(from, R_DimSymbol);
+  if (dim != R_NilValue) {
+    setAttrib(to, R_DimSymbol, dim);
+    setAttrib(to, R_DimNamesSymbol, getAttrib(from, R_DimNamesSymbol));
+  }
+}
+
+/* Data-frame row paths assume one scalar element per row. Matrix, list and raw
+   columns need separate handling, so reject them before any column is copied. */
+static inline void kit_check_df_columns(SEXP x, const R_xlen_t nrows) {
+  const SEXP *restrict cols = SEXPPTR_RO(x);
+  const R_xlen_t ncols = XLENGTH(x);
+  for (R_xlen_t i = 0; i < ncols; ++i) {
+    SEXP col = cols[i];
+    if (getAttrib(col, R_DimSymbol) != R_NilValue) {
+      Rf_error("Column %zu of the data frame is a matrix or array; matrix columns are not supported.",
+               (size_t) (i + 1));
+    }
+    if (XLENGTH(col) != nrows) {
+      Rf_error("Column %zu of the data frame has length %zu but the data frame has %zu rows.",
+               (size_t) (i + 1), (size_t) XLENGTH(col), (size_t) nrows);
+    }
+    const SEXPTYPE type = UTYPEOF(col);
+    if (type == VECSXP || type == RAWSXP) {
+      Rf_error("Column %zu of the data frame is of type %s; list and raw columns are not supported.",
+               (size_t) (i + 1), type2char(type));
+    }
+    if (type != LGLSXP && type != INTSXP && type != REALSXP &&
+        type != CPLXSXP && type != STRSXP) {
+      Rf_error("Column %zu of the data frame is of type %s; this type is not supported.",
+               (size_t) (i + 1), type2char(type));
+    }
+  }
 }
 #define ISNA_COMPLEX(x) (ISNA(x.r) || ISNA(x.i))
 #define ISNAN_COMPLEX(x) (ISNAN(x.r) || ISNAN(x.i))

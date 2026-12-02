@@ -13,7 +13,8 @@ countOccur(x, checkEnc = FALSE)
 }
 \arguments{
   \item{x}{ A vector or list for \code{countNA}. A vector for \code{count} and a vector or \code{data.frame} for \code{countOccur}.}
-  \item{value}{ An element to look for. Must be non \code{NULL}, of length 1 and same type as \code{x}.}
+  \item{value}{ An element to look for. Must be non \code{NULL}, of length 1 and same type as \code{x}.
+  Missing values are not counted; use \code{countNA()} for that.}
   \item{checkEnc}{Logical for \code{countOccur}. If \code{FALSE} (default),
   strings are compared by their internal representation; this is the fast
   path and assumes one encoding. Set \code{TRUE} to treat the same text

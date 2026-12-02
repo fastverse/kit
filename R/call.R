@@ -125,7 +125,8 @@ psort = function(x, decreasing = FALSE, na.last = NA, nThread=getOption("kit.nTh
     return(.Call(CcpsortR, x, decreasing, nThread, na.last, NULL, FALSE, c.locale))
   }
   warning("Function 'psort' was only implemented for character vectors. Defaulting to base::sort.")
-  sort(x, decreasing = decreasing, na.last = na.last,method = if(c.locale) "radix" else "quick")
+  sort(x, decreasing = decreasing, na.last = na.last,
+       method = if (c.locale && !is.complex(x)) "radix" else "quick")
 }
 
 shmName = function(map_name) {

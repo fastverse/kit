@@ -74,6 +74,8 @@ SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads) {
   if (isS4(a) || isS4(b)) {
     error("S4 class objects are not supported.");
   }
+  if (isNull(a)) error("Type NULL (argument 'yes') is not supported.");
+  if (isNull(b)) error("Type NULL (argument 'no') is not supported.");
   if (!IS_BOOL(tprom)) {
     error("Argument 'tprom' must be either FALSE or TRUE and length 1.");
   }
@@ -96,11 +98,15 @@ SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads) {
       if(IS_VALID_TYPE(ta) && IS_VALID_TYPE(tb)) {
         if(ta < tb) {
           SEXP tmp = PROTECT(coerceVector(a, tb)); nprotect++;
+          setAttrib(tmp, R_ClassSymbol, R_NilValue);
+          setAttrib(tmp, R_LevelsSymbol, R_NilValue);
           a = tmp;
           ta = tb;
           copyMostAttrib(b, a);
         } else {
           SEXP tmp = PROTECT(coerceVector(b, ta)); nprotect++;
+          setAttrib(tmp, R_ClassSymbol, R_NilValue);
+          setAttrib(tmp, R_LevelsSymbol, R_NilValue);
           b = tmp;
           tb = ta;
           copyMostAttrib(a, b);
@@ -122,15 +128,15 @@ SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads) {
   }
   SEXP class_a = PROTECT(getAttrib(a, R_ClassSymbol)); nprotect++;
   SEXP class_b = PROTECT(getAttrib(b, R_ClassSymbol)); nprotect++;
-  const bool same_class = !R_compute_identical(class_a, class_b, 0);
+  const bool classes_differ = !R_compute_identical(class_a, class_b, 0);
   if (tp) {
-    if (same_class) {
+    if (classes_differ) {
       error("'yes' has different class than 'no'. Please make sure that both arguments have the same class."); 
     }
-  } else {
-    if (!same_class) {
-      copyMostAttrib(a, b);
-    }
+  } else if (classes_differ) {
+    SEXP b2 = PROTECT(duplicate(b)); nprotect++;
+    copyMostAttrib(a, b2);
+    b = b2;
   }
   if (na_non_null) {
     if (len_na!=1 && len_na!=len_l) {
@@ -143,6 +149,8 @@ SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads) {
         error("Type of 'na' (%s) is higher than %s (highest type of 'yes' and 'no'). Please make sure that it is at lower or the same.", type2char(tn), type2char(ta));  
       } else {
         SEXP tmp = PROTECT(coerceVector(na, ta)); nprotect++;
+        setAttrib(tmp, R_ClassSymbol, R_NilValue);
+        setAttrib(tmp, R_LevelsSymbol, R_NilValue);
         na = tmp;
         tn = ta;
         copyMostAttrib(a, na);
@@ -153,10 +161,10 @@ SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads) {
       if (!R_compute_identical(class_a, class_na, 0)) {
         error("'yes' has different class than 'na'. Please make sure that both arguments have the same class.");  
       }
-    } else {
-      if (!R_compute_identical(class_a, class_na, 0)) {
-        copyMostAttrib(a, na); 
-      }
+    } else if (!R_compute_identical(class_a, class_na, 0)) {
+      SEXP na2 = PROTECT(duplicate(na)); nprotect++;
+      copyMostAttrib(a, na2);
+      na = na2;
     }
   }
   if (isFactor(a)) {
@@ -248,6 +256,11 @@ SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads) {
   if (!isNull(l_names)) {
     setAttrib(ans, R_NamesSymbol, l_names);
   }
+  if (getAttrib(l, R_DimSymbol) != R_NilValue) {
+    kit_copy_names_dim(l, ans);
+  } else if (getAttrib(a, R_DimSymbol) != R_NilValue) {
+    kit_copy_names_dim(a, ans);
+  }
   UNPROTECT(nprotect);
   return ans;
 }
@@ -316,6 +329,9 @@ SEXP nifR(SEXP na, SEXP rho, SEXP args) {
   if (isS4(out0)) {
     error("S4 class objects are not supported.");
   }
+  if (isNull(out0)) {
+    error("Type NULL is not supported for output values.");
+  }
   SEXP out0c = PROTECT(getAttrib(out0, R_ClassSymbol));
   SEXP out0l = PROTECT(getAttrib(out0, R_LevelsSymbol));
   SEXP cons = R_NilValue, outs = R_NilValue;
@@ -353,6 +369,7 @@ SEXP nifR(SEXP na, SEXP rho, SEXP args) {
   R_xlen_t *restrict p = (R_xlen_t*) R_alloc((size_t) len0, sizeof(R_xlen_t));
   for (R_xlen_t j = 0; j < len0; ++j) p[j] = j;
   copyMostAttrib(out0, ans);
+  if (XLENGTH(out0) == len0) kit_copy_names_dim(out0, ans);
   n = n/2;
   const int dn = n-1;
   const ssize_t bmask = len_na > 1 ? SSIZE_MAX : 0;

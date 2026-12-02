@@ -12,7 +12,9 @@ funique(x, fromLast = FALSE, checkEnc = FALSE)
 uniqLen(x, checkEnc = FALSE)
 }
 \arguments{
-  \item{x}{ A vector, data.frame or matrix.}
+  \item{x}{ A vector, data.frame or matrix. Data frames with matrix, list or
+  raw columns are rejected because those columns do not have one scalar per
+  row.}
   \item{fromLast}{ A logical value to indicate whether the search should start from the end or beginning. Default is \code{FALSE}.}
   \item{checkEnc}{Logical. If \code{FALSE} (default), strings are compared
   by their internal representation; this is the fast path and assumes one

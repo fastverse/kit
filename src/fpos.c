@@ -101,12 +101,13 @@ SEXP fposMatR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   const int sz = lim_x * lim_y;
   int i, j, p, q, id, tj = 0, ti = 0;
   int pos_h = 0, pos_n = 0, x = 0;
-  SEXP col = PROTECT(allocVector(INTSXP, sz)); nprotect++;
-  SEXP row = PROTECT(allocVector(INTSXP, sz)); nprotect++;
-  int *restrict pcol = INTEGER(col);
-  int *restrict prow = INTEGER(row);
   const int pall = !asLogical(all);
   const int poverlap = !asLogical(overlap);
+  const int outcap = pall ? 1 : sz;
+  SEXP col = PROTECT(allocVector(INTSXP, outcap)); nprotect++;
+  SEXP row = PROTECT(allocVector(INTSXP, outcap)); nprotect++;
+  int *restrict pcol = INTEGER(col);
+  int *restrict prow = INTEGER(row);
   switch(thsk) {
   case LGLSXP: {
     const int *restrict int_h = LOGICAL(hsk);
@@ -341,10 +342,11 @@ SEXP fposVectR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   }
   const R_xlen_t lim_x = n - k + 1;
   R_xlen_t ti = 0, x = 0;
-  SEXP row = PROTECT(allocVector(INTSXP, lim_x)); nprotect++;
-  int *restrict prow = INTEGER(row);
   const int pall = !asLogical(all);
   const int poverlap = !asLogical(overlap);
+  const R_xlen_t outcap = pall ? 1 : lim_x;
+  SEXP row = PROTECT(allocVector(INTSXP, outcap)); nprotect++;
+  int *restrict prow = INTEGER(row);
   switch(thsk) {
   case LGLSXP: {
     const int *restrict int_h = LOGICAL(hsk);
