@@ -13,7 +13,7 @@ clearData(x, verbose=FALSE)
 }
 \arguments{
   \item{data}{ An \R object, for example a vector or a \code{data.frame}.}
-  \item{map_name}{ A character string. The name of the shared memory object. The function adds a leading \code{/} if it is missing. Use a simple name. Do not use a path or a Windows \code{Global} or \code{Local} prefix. A name can describe only one object: calling \code{shareData()} again under a name that is in use overwrites that object (or fails if the new object is larger), and the older pointer's \code{clearData()} then leaves the newer object in place.}
+  \item{map_name}{ A character string. The name of the shared memory object. The function adds a leading \code{/} if it is missing. Use a simple name. Do not use a path or a Windows \code{Global} or \code{Local} prefix. Names ending in \code{_key} are rejected because \pkg{kit} stores the length object under that suffix; such a name would overwrite the length object of the name without it. A name can describe only one object: calling \code{shareData()} again under a name that is in use overwrites that object (or fails if the new object is larger), and the older pointer's \code{clearData()} then leaves the newer object in place.}
   \item{x}{ An external pointer returned by \code{shareData}.}
   \item{verbose}{ A logical value. Use \code{TRUE} to print progress information, or \code{FALSE} to suppress it.}
 }

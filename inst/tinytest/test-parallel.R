@@ -220,6 +220,18 @@ z0 = rnorm(1000L)
   expect_identical(pprod(as.complex(x), as.complex(y), as.complex(z), na.rm = TRUE), as.complex(c(6, 12, 16, 5)), info="pprod-0006.020")
 
 
+  expect_identical(pprod(1+2i, 3+4i), -5+10i, info="pprod-0133.001")
+
+
+  expect_identical(pprod(1+2i, 3+4i, na.rm = TRUE), -5+10i, info="pprod-0133.002")
+
+
+  expect_identical(pprod(c(1+2i, NA_complex_, 2-3i), c(3+4i, 5+6i, -1+2i), na.rm = FALSE), c(-5+10i, NA_complex_, 4+7i), info="pprod-0133.003")
+
+
+  expect_identical(pprod(c(1+2i, NA_complex_, 2-3i), c(3+4i, 5+6i, -1+2i), na.rm = TRUE), c(-5+10i, 5+6i, 4+7i), info="pprod-0133.004")
+
+
   expect_identical(pprod(x, y, z, rep(Inf, 4L), na.rm = FALSE), x*y*z*Inf, info="pprod-0006.021")
 
 
@@ -499,7 +511,7 @@ z0 = sample(c(TRUE, FALSE, NA),1e3,TRUE)
   expect_error(pany(as.double(z), y, na.rm = TRUE), pattern = "Argument 1 is of type double. Only logical type is supported.Data.frame (of logical vectors) is also supported as a single input.", fixed = TRUE, info="pany-0010.009")
 
 
-  expect_identical(pany(NA, na.rm = TRUE), TRUE, info="pany-0010.010")
+  expect_identical(pany(NA, na.rm = TRUE), FALSE, info="pany-0010.010")
 
 
   expect_identical(pany(NA, na.rm = FALSE), NA, info="pany-0010.011")
@@ -512,6 +524,9 @@ z0 = sample(c(TRUE, FALSE, NA),1e3,TRUE)
 
 
   expect_identical(pany(data.frame(x,y), na.rm = FALSE), pany(x,y, na.rm = FALSE), info="pany-0010.014")
+
+
+  expect_identical(pany(c(NA, FALSE), na.rm = TRUE), c(FALSE, FALSE), info="pany-0010.015")
 
 x = c(1, 3, NA, 5)
 y = c(2, NA, 4, 1)

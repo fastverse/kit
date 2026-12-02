@@ -45,25 +45,62 @@ SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
   if (nlvl != xlength(new_lvl)) {
     error("'old' and 'new' are not the same length.");
   }
+  if (nlvl == 0) {
+    return x;
+  }
+  if (nlvl > INT_MAX) { // # nocov
+    error("Long vector not supported yet."); // # nocov
+  }
   const bool absent = !LOGICAL(skip_absent)[0];
   SEXP xchar = PROTECT(getAttrib(x, R_LevelsSymbol));
   const R_xlen_t nx = xlength(xchar);
-  for (ssize_t j=0; j<nlvl; ++j) {
-    for (ssize_t i=0; i<nx; ++i) {
-      if (STRING_ELT(xchar, i) == STRING_ELT(old_lvl, j)) {
-        SET_STRING_ELT(xchar, i, STRING_ELT(new_lvl, j));
-        goto label;
-      }
+  SEXP newlvl = PROTECT(duplicate(xchar));
+
+  // Hash 'old' once so the levels are scanned once. The replacement is built
+  // on a copy, so a missing 'old' or a colliding 'new' leaves 'x' untouched.
+  size_t M = 256;
+  int K = 8;
+  while (M < 2U * (size_t) nlvl) {
+    M <<= 1;
+    K++;
+  }
+  int *h = (int*) R_Calloc(M, int);
+  unsigned char *matched = (unsigned char*) R_Calloc((size_t) nlvl, unsigned char);
+  for (R_xlen_t j = 0; j < nlvl; ++j) {
+    size_t id = HASH((intptr_t) STRING_ELT(old_lvl, j), K);
+    while (h[id]) {
+      id++; id %= M;
     }
-    if (absent) {
+    h[id] = (int) j + 1;
+  }
+  for (R_xlen_t i = 0; i < nx; ++i) {
+    const SEXP lvl = STRING_ELT(xchar, i);
+    size_t id = HASH((intptr_t) lvl, K);
+    while (h[id]) {
+      const int j = h[id] - 1;
+      if (STRING_ELT(old_lvl, j) == lvl) {
+        SET_STRING_ELT(newlvl, i, STRING_ELT(new_lvl, j));
+        matched[j] = 1;
+        break;
+      }
+      id++; id %= M;
+    }
+  }
+  for (R_xlen_t j = 0; j < nlvl; ++j) {
+    if (!matched[j] && absent) {
+      R_Free(h);
+      R_Free(matched);
       error("Element '%s' of 'old' does not exist in 'x'.", RCHAR(old_lvl, j));
     }
-    label:;
   }
-  SEXP ans = PROTECT(duplicate(x));
-  setAttrib(ans, R_LevelsSymbol, xchar);
+  R_Free(h);
+  R_Free(matched);
+  if (any_duplicated(newlvl, FALSE)) {
+    error("'new' introduces duplicated levels in 'x'. Please make sure no duplicated values are introduced.");
+  }
+  setAttrib(x, R_LevelsSymbol, newlvl);
   UNPROTECT(2);
-  return ans;
+  return x;
 }
 
 SEXP countR(SEXP x, SEXP y) {
@@ -338,77 +375,6 @@ SEXP subSetRowMatrix(SEXP mat, SEXP rws) {
   UNPROTECT(1);
   return mato;
 }
-
-// No checks in this functions (not used for now)
-SEXP subSetColDataFrame(SEXP df, SEXP str) { // # nocov start
-  SEXP nm = PROTECT(getAttrib(df, R_NamesSymbol));
-  const int len = length(str);
-  const int cnm = length(nm);
-  if (len == 1) {
-    int i = 0;
-    const SEXP pstr = STRING_ELT(str, 0);
-    for (; i < cnm; ++i) {
-      if (STRING_ELT(nm, i) == pstr) {
-        break;
-      }
-    }
-    if (i == cnm) {
-      error("Column '%s' is not in data.frame.", RCHAR(str, 0));
-    }
-    UNPROTECT(1);
-    return VECTOR_ELT(df, i);
-  }
-  SEXP dfo = PROTECT(allocVector(VECSXP, len));
-  int ct = 0;
-  for (int i = 0; ct < len; ++i) {
-    if (i == cnm) {
-      error("Column '%s' is not in data.frame.", RCHAR(str, ct));
-    }
-	  if (STRING_ELT(nm, i) == STRING_ELT(str, ct)) {
-      SET_VECTOR_ELT(dfo, ct++, VECTOR_ELT(df, i));
-	    i = -1;
-	  }
-  }
-  DUPLICATE_ATTRIB(dfo, df);
-  namesgets(dfo, str);
-  SEXP rownam = PROTECT(allocVector(INTSXP, 2));
-  INTEGER(rownam)[0] = NA_INTEGER;
-  INTEGER(rownam)[1] = -(int)length(VECTOR_ELT(df, 0));
-  setAttrib(dfo, R_RowNamesSymbol, rownam);
-  UNPROTECT(3);
-  return dfo;
-} // # nocov end
-
-// No checks in this functions (subset just one column) (not used for now)
-SEXP subSetColMatrix(SEXP x, R_xlen_t idx) { // # nocov start
-  const R_xlen_t len_i = nrows(x);
-  SEXPTYPE xt = UTYPEOF(x);
-  SEXP ans = PROTECT(allocVector(xt, len_i));
-  const R_xlen_t pidx = idx * len_i;
-  switch(xt) {
-  case LGLSXP : // LOGICAL() and INTEGER() are both int*, so one branch covers both
-  case INTSXP : {
-    memcpy(INTEGER(ans), INTEGER(x)+pidx, (size_t)len_i*sizeof(int));
-  } break;
-  case REALSXP : {
-    memcpy(REAL(ans), REAL(x)+pidx, (size_t)len_i*sizeof(double));
-  } break;
-  case CPLXSXP : {
-    memcpy(COMPLEX(ans), COMPLEX(x)+pidx, (size_t)len_i*sizeof(Rcomplex));
-  } break;
-  case STRSXP : {
-    const SEXP *restrict px = STRING_PTR_RO(x);
-    for (R_xlen_t i = 0; i < len_i; ++i) {
-      SET_STRING_ELT(ans, i, px[i + pidx]);
-    }
-  } break;
-  default:
-    error("Matrix of type %s are not supported.", type2char(xt));
-  }
-  UNPROTECT(1);
-  return ans;
-} // # nocov end
-
 // This function does not do any check
 SEXP addColToDataFrame(SEXP df, SEXP mcol, SEXP coln) {
   const R_xlen_t len_df = xlength(df);
@@ -486,6 +452,9 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
       K++;
     }
   } else if (tx == LGLSXP) {
+    if(n >= 1073741824) {
+      error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
+    }
     M = 4;
     K = 2;
   } else {

@@ -345,13 +345,19 @@ SEXP pprodR(SEXP na, SEXP args) {
       Rcomplex *pa = COMPLEX(cpl_a);
       if (narm) {
         for (ssize_t j = 0; j < len0; ++j) {
-          pans[j].r = ISNAN_COMPLEX(pa[j]) ? pans[j].r : (pans[j].r * pa[j].r - pans[j].i * pa[j].i);
-          pans[j].i = ISNAN_COMPLEX(pa[j]) ? pans[j].i : (pans[j].r * pa[j].i + pans[j].i * pa[j].r);
+          if (!ISNAN_COMPLEX(pa[j])) {
+            const double re = pans[j].r * pa[j].r - pans[j].i * pa[j].i;
+            const double im = pans[j].r * pa[j].i + pans[j].i * pa[j].r;
+            pans[j].r = re;
+            pans[j].i = im;
+          }
         }
       } else {
         for (ssize_t j = 0; j < len0; ++j) {
-          pans[j].r = pans[j].r * pa[j].r - pans[j].i * pa[j].i;
-          pans[j].i = pans[j].r * pa[j].i + pans[j].i * pa[j].r;
+          const double re = pans[j].r * pa[j].r - pans[j].i * pa[j].i;
+          const double im = pans[j].r * pa[j].i + pans[j].i * pa[j].r;
+          pans[j].r = re;
+          pans[j].i = im;
         }
       }
     }
@@ -455,7 +461,7 @@ SEXP panyR(SEXP na, SEXP args) {
     pans = LOGICAL(ans);
     const int *restrict pargs0 = LOGICAL(args0);
     for (ssize_t j = 0; j < len0; ++j) {
-      pans[j] = pargs0[j]==NA_LOGICAL ? 1 : pargs0[j]; 
+      pans[j] = pargs0[j] == 1;
     }
   } else {
     ans = PROTECT(duplicate(args0));
@@ -909,7 +915,7 @@ SEXP pfirstR(SEXP last, SEXP args) {
   if(!IS_BOOL(last)) error("Argument 'na.rm' must be TRUE or FALSE and length 1.");
   
   const int n = length(args);
-  if(n == 1) return args;
+  if(n == 1) return PTR_ETL(args, 0);
   if(n < 1) error("Please supply at least 1 argument. (%d argument supplied)", n);
   
   int nprotect = 1;

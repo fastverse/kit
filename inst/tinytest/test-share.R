@@ -12,6 +12,9 @@ expect_error(shareData(mtcars, "share59", verbose = "yes"), pattern = "Argument 
 expect_error(getData(""), pattern = "Argument 'map_name' must be a single non-empty, non-missing string.", fixed = TRUE, info = "share-0059.007 getData empty map_name")
 expect_error(getData(NA_character_), pattern = "Argument 'map_name' must be a single non-empty, non-missing string.", fixed = TRUE, info = "share-0059.008 getData NA map_name")
 expect_error(getData("share59", verbose = NA), pattern = "Argument 'verbose' must be TRUE or FALSE and length 1.", fixed = TRUE, info = "share-0059.009 getData NA verbose")
+expect_error(shareData(mtcars, "foo_key"), pattern = "Argument 'map_name' must not end with '_key'", fixed = TRUE, info = "share-0139.001 shareData _key suffix")
+expect_error(shareData(mtcars, "/foo_key"), pattern = "Argument 'map_name' must not end with '_key'", fixed = TRUE, info = "share-0139.002 shareData _key suffix with slash")
+expect_error(getData("foo_key"), pattern = "Argument 'map_name' must not end with '_key'", fixed = TRUE, info = "share-0139.003 getData _key suffix")
 if (grepl("darwin", R.version$platform, ignore.case = TRUE)) {
   long_name <- strrep("a", 27L)
   expect_error(shareData(1:3, long_name),

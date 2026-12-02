@@ -445,29 +445,17 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
       break;
     }
   }
-  if (cl) {
-    if ( ((na_pos != 0 && !dcr) || (na_pos == 0 && dcr && !early) || (na_pos != 0 && dcr && early)) && NAidx != nlen-1 ) {
-      if (NAidx >= 0) {
-        memmove(pvalSorted+NAidx, pvalSorted+NAidx+1, (nlen - (NAidx + 1))*sizeof(SEXP));
-        pvalSorted[nlen-1] = NA_STRING;
-      }
-    } else if ( (na_pos == 0 && !dcr) || (na_pos != 0 && dcr) || (na_pos == 0 && dcr && early)){
-      if (NAidx > 0 ) {
-        memmove(pvalSorted+1, pvalSorted, NAidx*sizeof(SEXP));
-        pvalSorted[0] = NA_STRING;
-      }
-    }
-  } else {
-    if ( ((na_pos != 0 && !dcr) || (na_pos == 0 && dcr)) && NAidx != nlen-1) {
-      if (NAidx >= 0) {
-        memmove(pvalSorted+NAidx, pvalSorted+NAidx+1, (nlen - (NAidx + 1))*sizeof(SEXP));
-        pvalSorted[nlen-1] = NA_STRING;
-      }
-    } else if ( (na_pos == 0 && !dcr) || (na_pos != 0 && dcr) ){
-      if (NAidx > 0 ) {
-        memmove(pvalSorted+1, pvalSorted, NAidx*sizeof(SEXP));
-        pvalSorted[0] = NA_STRING;
-      }
+  /* NA goes to the front or back of the unique table. The counting path below
+     maps a descending sort by reversing table positions, so "back" there is
+     the table front. */
+  const int na_front = (na_pos == 0) != (!early && dcr);
+  if (NAidx >= 0 && NAidx != (na_front ? 0 : nlen-1)) {
+    if (na_front) {
+      memmove(pvalSorted+1, pvalSorted, NAidx*sizeof(SEXP));
+      pvalSorted[0] = NA_STRING;
+    } else {
+      memmove(pvalSorted+NAidx, pvalSorted+NAidx+1, (nlen - (NAidx + 1))*sizeof(SEXP));
+      pvalSorted[nlen-1] = NA_STRING;
     }
   }
   

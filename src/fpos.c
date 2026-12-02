@@ -70,6 +70,15 @@ SEXP fposMatR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   if (k > n || l > m) {
     error("One of the dimension of the small matrix is greater than the large matrix.");
   }
+  if (m > 0 && n > INT_MAX / m) { // pos_h and pos_n are int
+    error("Length of 'haystack' is too large. (Long vector not supported yet)");
+  }
+  const R_xlen_t lim_x_r = (R_xlen_t)n - k + 1;
+  const R_xlen_t lim_y_r = (R_xlen_t)m - l + 1;
+  if (lim_x_r > INT_MAX || lim_y_r > INT_MAX ||
+      lim_x_r > INT_MAX / lim_y_r) { // search space and loops are int
+    error("The search space is too large. (Long vector not supported yet)");
+  }
   int nprotect = 0;
   if (thsk != tndle) {
     if (tndle == INTSXP && thsk == REALSXP) {
@@ -84,8 +93,8 @@ SEXP fposMatR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
               type2char(thsk), type2char(tndle));
     }
   }
-  const int lim_x = n - k + 1;
-  const int lim_y = m - l + 1;
+  const int lim_x = (int)lim_x_r;
+  const int lim_y = (int)lim_y_r;
   const int sz = lim_x * lim_y;
   int i, j, p, q, id, tj = 0, ti = 0;
   int pos_h = 0, pos_n = 0, x = 0;
@@ -309,6 +318,9 @@ SEXP fposVectR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   const R_xlen_t k = xlength(ndle);
   if (k > n) {
     error("The 'needle' vector length is greater than the 'haystack' vector length.");
+  }
+  if (n > INT_MAX || n - k >= INT_MAX) { // i + j, lim_x and stored positions are int
+    error("Length of 'haystack' is too large. (Long vector not supported yet)");
   }
   int nprotect = 0;
   if (thsk != tndle) {

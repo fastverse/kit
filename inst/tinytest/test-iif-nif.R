@@ -720,3 +720,10 @@ x = structure(rnorm(n), class = 'abc')
 
   expect_error(nif(c(TRUE,FALSE), 1, c(FALSE,TRUE), s2), pattern = "S4 class objects are not supported.", fixed = TRUE, info="nif-0003.111")
 
+
+# issue #130: no condition/value pairs must error, not read past args.
+expect_error(nif(), pattern = "at least one value/output pair",
+             fixed = TRUE, info = "nif-0130.empty")
+expect_error(nif(default = 1), pattern = "at least one value/output pair",
+             fixed = TRUE, info = "nif-0130.empty-default")
+
