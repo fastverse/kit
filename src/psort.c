@@ -61,7 +61,7 @@ static void recursiveRadix(const SEXP *restrict pans, const size_t k, size_t *re
       memset(incr, 0, 257*sizeof(size_t));
       for(size_t j = 0; j < ct; ++j) {
         test[j] = (uint8_t)(CHAR(npans[j])[k]);
-        incr[++test[j]]++;
+        incr[(size_t) test[j] + 1]++;
       }
       if (incr[1] == ct) {
         start += ct;
@@ -72,7 +72,7 @@ static void recursiveRadix(const SEXP *restrict pans, const size_t k, size_t *re
         newpos[j] = incr[j] + newpos[j-1];
       }
       for (size_t j = 0; j < ct; ++j){
-        SET_STRING_ELT(tmp, --newpos[test[j]], npans[j]);
+        SET_STRING_ELT(tmp, --newpos[(size_t) test[j] + 1], npans[j]);
       }
       memcpy(npans, ptmp, ct*sizeof(SEXP));
       size_t maxLen=0;
@@ -82,9 +82,9 @@ static void recursiveRadix(const SEXP *restrict pans, const size_t k, size_t *re
         }
       }
       if (maxLen > 1) {
-        size_t *restrict secpos = malloc(257*sizeof(size_t));
+        size_t *restrict secpos = R_Calloc(257, size_t);
         recursiveRadix(pans, k+1, incr, newpos, test, tmp, ptmp, start,secpos);
-        free(secpos);
+        R_Free(secpos);
       }
       start += ct;
     }
@@ -110,7 +110,7 @@ static void recursiveRadixrev(const SEXP *restrict pans, const size_t k, size_t 
       memset(incr, 0, 257*sizeof(size_t));
       for(size_t j = 0; j < ct; ++j) {
         test[j] = (uint8_t)(CHAR(npans[j])[k]);
-        incr[++test[j]]++;
+        incr[(size_t) test[j] + 1]++;
       }
       if (incr[1] == ct) {
         start += ct;
@@ -121,7 +121,7 @@ static void recursiveRadixrev(const SEXP *restrict pans, const size_t k, size_t 
         newpos[j] = incr[j] + newpos[j+1];
       }
       for (size_t j = 0; j < ct; ++j){
-        SET_STRING_ELT(tmp, --newpos[test[j]], npans[j]);
+        SET_STRING_ELT(tmp, --newpos[(size_t) test[j] + 1], npans[j]);
       }
       memcpy(npans, ptmp, ct*sizeof(SEXP));
       size_t maxLen=0;
@@ -131,9 +131,9 @@ static void recursiveRadixrev(const SEXP *restrict pans, const size_t k, size_t 
         }
       }
       if (maxLen > 1) {
-        size_t *restrict secpos = malloc(257*sizeof(size_t));
+        size_t *restrict secpos = R_Calloc(257, size_t);
         recursiveRadixrev(pans, k+1, incr, newpos, test, tmp, ptmp, start,secpos);
-        free(secpos);
+        R_Free(secpos);
       }
       start += ct;
     }
@@ -146,13 +146,13 @@ static SEXP rsort (SEXP x) {
   SEXP ans = PROTECT(allocVector(STRSXP, len));
   uint8_t nprotect = 1;
   
-  uint8_t *restrict test = malloc(len * sizeof(uint8_t));
-  size_t *restrict pos = calloc(257, sizeof(size_t));
-  size_t *restrict incr = malloc(257*sizeof(size_t));
+  uint8_t *restrict test = R_Calloc(len, uint8_t);
+  size_t *restrict pos = R_Calloc(257, size_t);
+  size_t *restrict incr = R_Calloc(257, size_t);
   
   for (size_t i = 0; i < len; ++i){
     test[i] = (uint8_t)(CHAR(px[i])[0]);
-    pos[++test[i]]++;
+    pos[(size_t) test[i] + 1]++;
   }
   
   size_t maxLen=0;
@@ -168,21 +168,21 @@ static SEXP rsort (SEXP x) {
   }
   
   for (size_t i = 0; i < len; ++i){
-    SET_STRING_ELT(ans, --incr[test[i]], px[i]);
+    SET_STRING_ELT(ans, --incr[(size_t) test[i] + 1], px[i]);
   }
   
   if (maxLen > 1) {
     SEXP tmp = PROTECT(allocVector(STRSXP, maxLen));
     nprotect++;
     size_t start = 0;
-    size_t *restrict newpos = malloc(257*sizeof(size_t));
+    size_t *restrict newpos = R_Calloc(257, size_t);
     recursiveRadix(STRING_PTR_RO(ans), 1, pos, incr, test, tmp, STRING_PTR_RO(tmp), start,newpos);
-    free(newpos);
+    R_Free(newpos);
   }
   
-  free(pos);
-  free(test);
-  free(incr);
+  R_Free(pos);
+  R_Free(test);
+  R_Free(incr);
   
   UNPROTECT(nprotect);
   return ans;
@@ -194,13 +194,13 @@ static SEXP rsortrev (SEXP x) {
   SEXP ans = PROTECT(allocVector(STRSXP, len));
   uint8_t nprotect = 1;
   
-  uint8_t *restrict test = malloc(len * sizeof(uint8_t));
-  size_t *restrict pos = calloc(257, sizeof(size_t));
-  size_t *restrict incr = malloc(257*sizeof(size_t));
+  uint8_t *restrict test = R_Calloc(len, uint8_t);
+  size_t *restrict pos = R_Calloc(257, size_t);
+  size_t *restrict incr = R_Calloc(257, size_t);
   
   for (size_t i = 0; i < len; ++i){
     test[i] = (uint8_t)(CHAR(px[i])[0]);
-    pos[++test[i]]++;
+    pos[(size_t) test[i] + 1]++;
   }
   
   size_t maxLen=0;
@@ -216,21 +216,21 @@ static SEXP rsortrev (SEXP x) {
   }
   
   for (size_t i = 0; i < len; ++i){
-    SET_STRING_ELT(ans, --incr[test[i]], px[i]);
+    SET_STRING_ELT(ans, --incr[(size_t) test[i] + 1], px[i]);
   }
   
   if (maxLen > 1) {
     SEXP tmp = PROTECT(allocVector(STRSXP, maxLen));
     nprotect++;
     size_t start = 0;
-    size_t *restrict newpos = malloc(257*sizeof(size_t));
+    size_t *restrict newpos = R_Calloc(257, size_t);
     recursiveRadixrev(STRING_PTR_RO(ans), 1, pos, incr, test, tmp, STRING_PTR_RO(tmp), start,newpos);
-    free(newpos);
+    R_Free(newpos);
   }
   
-  free(pos);
-  free(test);
-  free(incr);
+  R_Free(pos);
+  R_Free(test);
+  R_Free(incr);
   
   UNPROTECT(nprotect);
   return ans;
@@ -287,7 +287,7 @@ static int *buildTable (SEXP x) {
   const size_t n2 = 2U * (size_t) n;
   while (M < n2) { M *= 2; K++;}
   size_t id = 0;
-  int *h = (int*)calloc(M, sizeof(int));
+  int *h = (int*)R_Calloc(M, int);
   const SEXP *restrict px = STRING_PTR_RO(x);
   for (int i = 0; i < n; ++i) {
     id = HASHSTR(px[i]);
@@ -304,7 +304,7 @@ static int *buildTable (SEXP x) {
   return h;
 }
 
-static inline int getIndex(SEXP ptr, const SEXP *restrict cmp, int *lkpTbl) {
+static inline size_t getIndex(SEXP ptr, const SEXP *restrict cmp, int *lkpTbl) {
   size_t id = HASHSTR(ptr);
   while(true) {
     if (cmp[lkpTbl[id] - 1]==ptr) {
@@ -487,7 +487,7 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
   for (int j = 0; j < xlen; ++j) {
     lv[j] = LOOKUP_VAL(px[j]);
   }
-  free(lookupTable);
+  R_Free(lookupTable);
   
   for (int j=0; j<xlen; ++j) {
     pos[lv[j]]++;
@@ -607,7 +607,7 @@ SEXP charToFactR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, 
     }
   }
   
-  free(lookupTable);
+  R_Free(lookupTable);
   setAttrib(ans, R_LevelsSymbol, valSorted);
   SEXP classV = PROTECT(allocVector(STRSXP,1));
   SET_STRING_ELT(classV, 0, STR_FACTOR);

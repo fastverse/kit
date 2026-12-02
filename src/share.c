@@ -50,6 +50,13 @@ static SEXP getMappingTag(void) {
 }
 
 #ifndef WIN32
+static bool mappingPermissionsOk(const int fd) {
+  struct stat status;
+  if (fstat(fd, &status) == -1) return false;
+  return status.st_uid == geteuid() &&
+         (status.st_mode & (S_IRWXG | S_IRWXO)) == 0;
+}
+
 static char *duplicateMapName(const char *name) {
   const size_t n = strlen(name);
   if (n == SIZE_MAX) return NULL;
@@ -388,6 +395,10 @@ SEXP createMappingObjectR (SEXP MapObjectName, SEXP MapLengthName, SEXP DataObje
     Rprintf("shm_open error, errno(%d): %s\n", open_errno, strerror(open_errno));
     mapping_error(ext, foo, created_addr, created_length, "* Creating file mapping...ERROR");
   }
+  if (!mappingPermissionsOk(foo->fd_addr) || !mappingPermissionsOk(foo->fd_length)) {
+    mapping_error(ext, foo, created_addr, created_length,
+                  "* Shared-memory object is owned by another user or has group/other permissions...ERROR");
+  }
   if (verbose) Rprintf("* Creating file mapping...OK\n");
   struct stat mapstat;
   if (fstat(foo->fd_addr, &mapstat) == -1) {
@@ -465,6 +476,9 @@ static SEXP readMappingObject(void *data) {
   state->fd_length = shm_open(pML, O_RDONLY, S_IRUSR | S_IWUSR);
   if (state->fd_addr == -1 || state->fd_length == -1) {
     Rf_error("* Creating file mapping...ERROR");
+  }
+  if (!mappingPermissionsOk(state->fd_addr) || !mappingPermissionsOk(state->fd_length)) {
+    Rf_error("* Shared-memory object is owned by another user or has group/other permissions...ERROR");
   }
 #endif
   if (state->verbose) Rprintf("* Creating file mapping...OK\n");

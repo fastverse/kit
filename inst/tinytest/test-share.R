@@ -2,6 +2,18 @@
 # tinytest version (see issue #54).
 # Legacy IDs 0022.001-0022.002 preserved as info= labels.
 
+share_or_skip <- function(data, name) {
+  err <- NULL
+  h <- tryCatch(shareData(data, name), error = function(e) { err <<- e; NULL })
+  if (is.null(h)) {
+    if (grepl("Creating file mapping|shm_open", conditionMessage(err))) {
+      exit_file("shared memory unavailable - skipping shareData tests")
+    }
+    stop(err)
+  }
+  h
+}
+
 # --- R-side validation (issue #59): no shm needed, runs even without shm ---
 expect_error(shareData(mtcars, ""), pattern = "Argument 'map_name' must be a single non-empty, non-missing string.", fixed = TRUE, info = "share-0059.001 empty map_name")
 expect_error(shareData(mtcars, NA_character_), pattern = "Argument 'map_name' must be a single non-empty, non-missing string.", fixed = TRUE, info = "share-0059.002 NA map_name")
@@ -27,8 +39,7 @@ if (grepl("darwin", R.version$platform, ignore.case = TRUE)) {
 expect_error(clearData(1), pattern = "Argument 'x' must be an external pointer like the one returned by shareData().", fixed = TRUE, info = "share-0055.001 clearData invalid pointer")
 
 map_name <- paste0("/kit55-", Sys.getpid())
-x <- tryCatch(shareData(mtcars, map_name), error = function(err) NULL)
-if (is.null(x)) exit_file("shared memory unavailable - skipping shareData tests")
+x <- share_or_skip(mtcars, map_name)
 invisible(gc())
 expect_identical(getData(map_name), mtcars, info = "share-0022.001 getData roundtrip")
 if (.Platform$OS.type == "windows") {
@@ -39,8 +50,7 @@ if (.Platform$OS.type == "windows") {
 expect_true(clearData(x), info = "share-0022.002 clearData")
 expect_true(!clearData(x), info = "share-0055.003 clearData twice")
 
-x <- tryCatch(shareData(1:10, map_name), error = function(err) NULL)
-if (is.null(x)) exit_file("shared memory unavailable - skipping shareData re-share test")
+x <- shareData(1:10, map_name)
 expect_identical(getData(map_name), 1:10, info = "share-0055.004 re-share after clear")
 expect_true(clearData(x), info = "share-0055.005 re-share clearData")
 
@@ -57,30 +67,20 @@ if (grepl("darwin", R.version$platform, ignore.case = TRUE)) {
 }
 
 size_name <- paste0("/kit55-size-", Sys.getpid())
-small <- tryCatch(shareData(1:3, size_name), error = function(err) NULL)
-if (is.null(small)) exit_file("shared memory unavailable - skipping shareData size test")
+small <- share_or_skip(1:3, size_name)
 expect_error(shareData(as.list(seq_len(10000)), size_name), pattern = "ERROR", fixed = TRUE, info = "share-0055.006 undersized mapping reuse")
 expect_true(clearData(small), info = "share-0055.007 undersized mapping cleanup")
 
 owner_name <- paste0("/kit55-owner-", Sys.getpid())
-first <- tryCatch(shareData(1:3, owner_name), error = function(err) NULL)
-if (is.null(first)) exit_file("shared memory unavailable - skipping ownership test")
-second <- tryCatch(shareData(4:6, owner_name), error = function(err) NULL)
-if (is.null(second)) {
-  clearData(first)
-  exit_file("shared-memory re-share unavailable - skipping ownership test")
-}
+first <- share_or_skip(1:3, owner_name)
+second <- shareData(4:6, owner_name)
 expect_true(clearData(second), info = "share-0055.008 non-owner cleanup")
 expect_identical(getData(owner_name), 4:6, info = "share-0055.009 owner remains readable")
 if (.Platform$OS.type != "windows") {
-  replacement <- tryCatch(shareData(7:9, owner_name), error = function(err) NULL)
-  if (is.null(replacement)) {
-    expect_true(clearData(first), info = "share-0055.011 old owner cleanup")
-  } else {
-    expect_true(clearData(first), info = "share-0055.012 old owner cleanup")
-    expect_identical(getData(owner_name), 7:9, info = "share-0055.013 replacement remains readable")
-    expect_true(clearData(replacement), info = "share-0055.014 replacement cleanup")
-  }
+  replacement <- shareData(7:9, owner_name)
+  expect_true(clearData(first), info = "share-0055.012 old owner cleanup")
+  expect_identical(getData(owner_name), 7:9, info = "share-0055.013 replacement remains readable")
+  expect_true(clearData(replacement), info = "share-0055.014 replacement cleanup")
 } else {
   expect_true(clearData(first), info = "share-0055.010 owner cleanup")
 }
@@ -88,13 +88,8 @@ if (.Platform$OS.type != "windows") {
 # Re-sharing under a live name must transfer ownership: clearing the older
 # pointer must not unlink the newer object.
 pinned_name <- paste0("/kit55-pinned-", Sys.getpid())
-old <- tryCatch(shareData(1:3, pinned_name), error = function(err) NULL)
-if (is.null(old)) exit_file("shared memory unavailable - skipping pinned ownership test")
-new <- tryCatch(shareData(4:6, pinned_name), error = function(err) NULL)
-if (is.null(new)) {
-  clearData(old)
-  exit_file("shared-memory re-share unavailable - skipping pinned ownership test")
-}
+old <- share_or_skip(1:3, pinned_name)
+new <- shareData(4:6, pinned_name)
 expect_true(clearData(old), info = "share-0055.015 older owner cleanup")
 expect_identical(getData(pinned_name), 4:6, info = "share-0055.016 newer object survives")
 expect_true(clearData(new), info = "share-0055.017 newer owner cleanup")

@@ -1,38 +1,51 @@
 #!/bin/sh
 CC=`${R_HOME}/bin/R CMD config CC`
 CFLAGS=`${R_HOME}/bin/R CMD config CFLAGS`
+UNAME=`uname`
 
-printf "#include <omp.h>\nint main () { return omp_get_num_threads(); }" | ${CC} ${CFLAGS} -fopenmp -xc ->/dev/null 2>&1 || R_NO_OPENMP=1;
-rm -rf a.out a.out.dSYM >/dev/null 2>&1
+probe_openmp() {
+  printf "#include <omp.h>\nint main () { return omp_get_num_threads(); }" |
+    ${CC} ${CFLAGS} "$@" -xc - >/dev/null 2>&1
+}
 
-if [ "$R_NO_OPENMP" = "1" ]; then
-  printf "#include <omp.h>\nint main () { return omp_get_num_threads(); }" | ${CC} ${CFLAGS} -Xpreprocessor -fopenmp -lomp -xc ->/dev/null 2>&1 || R_NO_OPENMP=2;
-  rm -rf a.out a.out.dSYM >/dev/null 2>&1
-  if [ "$R_NO_OPENMP" = "2" ]; then
-    if [ "`uname`" = "Linux" ] ;then
-      echo "*** On Linux and OpenMP not supported!"
-      sed -e "s|@openmp_cflags@||g; s|@openmp_libslags@||g; s|@realtime_libslags@|-lrt|g;" src/Makevars.in > src/Makevars
+openmp_cflags=""
+openmp_libs=""
+realtime_libs=""
+
+if probe_openmp -fopenmp; then
+  if [ "$UNAME" = "Darwin" ]; then
+    if ${CC} --version 2>/dev/null | grep -qi "clang"; then
+      echo "*** On Darwin and CLANG OpenMP supported!"
+      openmp_cflags="-Xpreprocessor -fopenmp"
+      openmp_libs="-lomp"
+    elif ${CC} --version 2>/dev/null | grep -qi "gcc"; then
+      echo "*** On Darwin and GCC OpenMP supported!"
+      openmp_cflags="-fopenmp"
+      openmp_libs="-lgomp"
     else
-      echo "*** Not on Linux and OpenMP not supported!"
-      sed -e "s|@openmp_cflags@||g; s|@openmp_libslags@||g; s|@realtime_libslags@||g;" src/Makevars.in > src/Makevars
+      echo "*** On Darwin and OpenMP supported (compiler flags from the probe)!"
+      openmp_cflags="-fopenmp"
     fi
   else
-    echo "*** OpenMP supported (-Xpreprocessor)!"
-    sed -e "s|@openmp_cflags@|-Xpreprocessor -fopenmp|g; s|@openmp_libslags@|-lomp|g; s|@realtime_libslags@||g;" src/Makevars.in > src/Makevars
-  fi
-else
-  if [ "`uname`" = "Darwin" ] ;then
-      if gcc --version | grep -i "gcc" > /dev/null; then
-        echo "*** On Darwin and GCC OpenMP supported!"
-        sed -e "s|@openmp_cflags@|-Xpreprocessor -fopenmp|g; s|@openmp_libslags@|-lgomp|g; s|@realtime_libslags@||g;" src/Makevars.in > src/Makevars
-      elif clang --version | grep -i "clang" > /dev/null; then
-        echo "*** On Darwin and CLANG OpenMP supported!"
-        sed -e "s|@openmp_cflags@|-Xpreprocessor -fopenmp|g; s|@openmp_libslags@|-lomp|g; s|@realtime_libslags@||g;" src/Makevars.in > src/Makevars
-      fi
-  else
     echo "*** On Linux and OpenMP supported!"
-    sed -e "s|@openmp_cflags@|\$(SHLIB_OPENMP_CFLAGS)|g; s|@openmp_libslags@|\$(SHLIB_OPENMP_CFLAGS)|g; s|@realtime_libslags@|-lrt|g;" src/Makevars.in > src/Makevars
+    openmp_cflags='$(SHLIB_OPENMP_CFLAGS)'
+    openmp_libs='$(SHLIB_OPENMP_CFLAGS)'
+    if [ "$UNAME" = "Linux" ]; then realtime_libs="-lrt"; fi
+  fi
+elif probe_openmp -Xpreprocessor -fopenmp -lomp; then
+  echo "*** OpenMP supported (-Xpreprocessor)!"
+  openmp_cflags="-Xpreprocessor -fopenmp"
+  openmp_libs="-lomp"
+else
+  if [ "$UNAME" = "Linux" ]; then
+    echo "*** On Linux and OpenMP not supported!"
+    realtime_libs="-lrt"
+  else
+    echo "*** Not on Linux and OpenMP not supported!"
   fi
 fi
+
+rm -rf a.out a.out.dSYM >/dev/null 2>&1
+sed -e "s|@openmp_cflags@|$openmp_cflags|g; s|@openmp_libslags@|$openmp_libs|g; s|@realtime_libslags@|$realtime_libs|g;" src/Makevars.in > src/Makevars
 
 exit 0

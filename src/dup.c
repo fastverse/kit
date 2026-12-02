@@ -73,6 +73,12 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
     return ans;
   }
   bool allT = true;
+  R_xlen_t len_i = kit_data_frame_nrows(x);
+  if (len_i == 0 && len_x > 0) len_i = xlength(px[0]);
+  if (len_i > INT_MAX || (len_x > 0 && len_i > INT_MAX / len_x)) {
+    error("Length of 'x' is too large. (Long vector not supported yet)");
+  }
+  kit_check_df_columns(x, len_i);
   const SEXPTYPE t0 = UTYPEOF(px[0]);
   for (int i = 1; i < len_x; ++i) {
     if (UTYPEOF(px[i]) != t0) {
@@ -84,10 +90,6 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
     SEXP output = buniq ? PROTECT(subSetRowDataFrame(x, PROTECT(dupMatrixR(PROTECT(dfToMatrix(x)), uniq, TRUE, fromLast)))) : PROTECT(dupMatrixR(PROTECT(dfToMatrix(x)), uniq, FALSE, fromLast));
     UNPROTECT(buniq ? 3 : 2);
     return output;
-  }
-  const R_xlen_t len_i = xlength(px[0]);
-  if (len_i > INT_MAX || (len_x > 0 && len_i > INT_MAX / len_x)) { // the row ids h[id] = (int) i + 1 and the (int) casts in allocMatrix below truncate above INT_MAX
-    error("Length of 'x' is too large. (Long vector not supported yet)");
   }
   SEXP ans = buniq ? R_NilValue: PROTECT(allocVector(LGLSXP, len_i));
   SEXP mlv = PROTECT(allocMatrix(INTSXP, (int)len_i, (int)len_x));
@@ -225,6 +227,16 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
   const R_xlen_t len_x = ncols(x);
   const R_xlen_t len_i = nrows(x);
   const bool buniq = asLogical(uniq);
+  if (len_x == 0) {
+    if (buniq) {
+      if (idx) return allocVector(INTSXP, 0);
+      SEXP indx = PROTECT(allocVector(INTSXP, 0));
+      SEXP output = PROTECT(subSetRowMatrix(x, indx));
+      UNPROTECT(2);
+      return output;
+    }
+    return allocVector(LGLSXP, 0);
+  }
   SEXP ans = buniq ? R_NilValue : PROTECT(allocVector(LGLSXP, len_i));
   size_t M = 256;
   int K = 8;
@@ -781,7 +793,7 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     if (pfromLast) {
       R_xlen_t j = 2;
       for (R_xlen_t i = xlen-1; i >= 0; --i) {
-        const int cs = ((unsigned)px[i] > 1U) ? 2 : px[i];
+        const int cs = (int)kit_lgl_slot(px[i]);
         if (!count[cs]) {
           pans[j--] = cs == 2 ? NA_LOGICAL : px[i];
           if (j == -1)
@@ -800,7 +812,7 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     } else {
       R_xlen_t j = 0;
       for (R_xlen_t i = 0; i < xlen; ++i) {
-        const int cs = ((unsigned)px[i] > 1U) ? 2 : px[i];
+        const int cs = (int)kit_lgl_slot(px[i]);
         if (!count[cs]) {
           pans[j++] = cs == 2 ? NA_LOGICAL : px[i];
           if (j == 3)
@@ -853,9 +865,9 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     size_t id = 0;
     if (pfromLast) {
       for (int i = n-1; i > -1; --i) {
-        id = (px[i] == NA_LOGICAL) ? 2U : (size_t) px[i];
+        id = kit_lgl_slot(px[i]);
         while (h[id]) {
-          if (px[h[id]-1]==px[i]) {
+          if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
             pans[i]=1;
             goto lbldt;
           }
@@ -868,9 +880,9 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
       }
     } else {
       for (int i = 0; i < n; ++i) {
-        id = (px[i] == NA_LOGICAL) ? 2U : (size_t) px[i];
+        id = kit_lgl_slot(px[i]);
         while (h[id]) {
-          if (px[h[id]-1]==px[i]) {
+          if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
             pans[i]=1;
             goto lbld;
           }
@@ -1321,9 +1333,9 @@ SEXP dupVecIndexOnlyR(SEXP x) {
     const int *restrict px = LOGICAL(x);
     size_t id = 0;
     for (int i = 0; i < n; ++i) {
-      id = (px[i] == NA_LOGICAL) ? 2U : (size_t) px[i];
+      id = kit_lgl_slot(px[i]);
       while (h[id]) {
-        if (px[h[id]-1]==px[i]) {
+        if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
           pans_i[i] = h[id];
           goto lbl;
         }

@@ -95,6 +95,15 @@ expect_error(uniqLen(mixeddf),     pattern = "Length of 'x' is too large. (Long 
 expect_error(countOccur(mixeddf),  pattern = "Length of 'x' is too large. (Long vector not supported yet)", fixed = TRUE, info = "longv-0001.016")
 rm(mixeddf, rows)
 
+# --- cheap: long topn() heap path (compact ALTREP input) ---
+# This is the only >INT_MAX path that runs with O(n) memory and can therefore
+# be part of normal CI. It exercises the heap, tie handling and double indices.
+nlong <- 2^31 + 1000000
+vlong <- seq_len(nlong)
+expect_identical(topn(vlong, 5L, decreasing = FALSE, hasna = FALSE),
+                 as.numeric(1:5), info = "longv-0001.100")
+rm(vlong)
+
 # --- opt-in: >INT_MAX round trips ---
 if (!identical(Sys.getenv("KIT_TEST_LONG_VECTOR"), "true")) {
   exit_file("KIT_TEST_LONG_VECTOR != true: skipping >INT_MAX round-trip tests (most functions here allocate 10-17 GB; topn's ALTREP checks are cheap but gated along)")

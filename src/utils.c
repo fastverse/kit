@@ -218,6 +218,24 @@ SEXP countR(SEXP x, SEXP y) {
     }
     UNPROTECT(2);
   }
+  /* Missing values are not values: countNA() is the dedicated counter. */
+  switch(tx) {
+  case LGLSXP:
+    if (LOGICAL(y)[0] == NA_LOGICAL) return ScalarInteger(0);
+    break;
+  case INTSXP:
+    if (INTEGER(y)[0] == NA_INTEGER) return ScalarInteger(0);
+    break;
+  case REALSXP:
+    if (ISNAN(REAL(y)[0])) return ScalarInteger(0);
+    break;
+  case CPLXSXP:
+    if (ISNAN_COMPLEX(COMPLEX(y)[0])) return ScalarInteger(0);
+    break;
+  case STRSXP:
+    if (STRING_ELT(y, 0) == NA_STRING) return ScalarInteger(0);
+    break;
+  }
   R_xlen_t cnt = 0;
   switch(tx) {
   case LGLSXP: {
@@ -464,6 +482,25 @@ SEXP subSetRowMatrix(SEXP mat, SEXP rws) {
   default: // # nocov
     error("Type %s is not supported.", type2char(UTYPEOF(mat))); // # nocov
   }
+  SEXP dn = getAttrib(mat, R_DimNamesSymbol);
+  if (dn != R_NilValue) {
+    SEXP rowdn = XLENGTH(dn) > 0 ? VECTOR_ELT(dn, 0) : R_NilValue;
+    if (rowdn == R_NilValue) {
+      setAttrib(mato, R_DimNamesSymbol, dn);
+    } else {
+      SEXP newdn = PROTECT(allocVector(VECSXP, XLENGTH(dn)));
+      SEXP newrows = PROTECT(allocVector(STRSXP, len_rws));
+      for (int j = 0; j < len_rws; ++j) {
+        SET_STRING_ELT(newrows, j, STRING_ELT(rowdn, prws[j]));
+      }
+      SET_VECTOR_ELT(newdn, 0, newrows);
+      for (R_xlen_t j = 1; j < XLENGTH(dn); ++j) {
+        SET_VECTOR_ELT(newdn, j, VECTOR_ELT(dn, j));
+      }
+      setAttrib(mato, R_DimNamesSymbol, newdn);
+      UNPROTECT(2);
+    }
+  }
   UNPROTECT(1);
   return mato;
 }
@@ -553,19 +590,18 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
     error("Type %s is not supported.", type2char(tx));
   }
   R_xlen_t count = 0;
-  int *restrict h = (int*)calloc(M, sizeof(int));
-  SEXP ans_ct = PROTECT(allocVector(INTSXP, n));
-  int *restrict pans_l = (int*)calloc(n, sizeof(int));
-  int *restrict pans_ct = INTEGER(ans_ct);
+  int *restrict h = (int*)R_Calloc(M, int);
+  int *restrict pans_l = (int*)R_Calloc((size_t) n, int);
+  int *restrict pans_ct = (int*)R_Calloc((size_t) n, int);
   SEXP ans_f = PROTECT(allocVector(VECSXP, 2));
   switch (tx) {
   case LGLSXP: {
     const int *restrict px = LOGICAL(x);
     size_t id = 0;
     for (int i = 0; i < n; ++i) {
-      id = (px[i] == NA_LOGICAL) ? 2U : (size_t) px[i];
+      id = kit_lgl_slot(px[i]);
       while (h[id]) {
-        if (px[h[id]-1]==px[i]) {
+        if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
           pans_ct[h[id]-1]++;
           goto lbl;
         }
@@ -585,7 +621,7 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
     for (int i = 0; ct < count; ++i) {
       if (pans_l[i]) {
         pw[ct] = pans_ct[i];
-        py[ct++] = px[i];
+        py[ct++] = kit_lgl_slot(px[i]) == 2 ? NA_LOGICAL : px[i];
       }
     }
   } break;
@@ -726,8 +762,9 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
     }
   } break;
   }
-  free(pans_l);
-  free(h);
+  R_Free(h);
+  R_Free(pans_l);
+  R_Free(pans_ct);
   copyMostAttrib(x, PTR_ETL(ans_f, 0));
   classgets(ans_f, STR_DF);
   SEXP nam = PROTECT(allocVector(STRSXP, 2));
@@ -738,7 +775,7 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
   INTEGER(rownam)[0] = NA_INTEGER;
   INTEGER(rownam)[1] = -(int)count;
   setAttrib(ans_f, R_RowNamesSymbol, rownam);
-  UNPROTECT(6);
+  UNPROTECT(5);
   return ans_f;
 }
 
@@ -748,10 +785,12 @@ SEXP countOccurDataFrameR(SEXP x) { // move to matrix if possible (change hash a
   if (len_x == 0) {
     error("Data frame has no columns.");
   }
-  const R_xlen_t len_i = xlength(px[0]);
-  if (len_i > INT_MAX || len_i > INT_MAX / len_x) { // the row ids h[id] = (int) i + 1 and the (int) casts in allocMatrix below truncate above INT_MAX
+  R_xlen_t len_i = kit_data_frame_nrows(x);
+  if (len_i == 0 && len_x > 0) len_i = xlength(px[0]);
+  if (len_i > INT_MAX || len_i > INT_MAX / len_x) {
     error("Length of 'x' is too large. (Long vector not supported yet)");
   }
+  kit_check_df_columns(x, len_i);
   SEXP mlv = PROTECT(allocMatrix(INTSXP, (int)len_i, (int)len_x));
   for (R_xlen_t i = 0; i < len_x; ++i) {
     memcpy(INTEGER(mlv)+i*len_i, INTEGER(PROTECT(dupVecIndexOnlyR(px[i]))), (size_t)len_i*sizeof(int));
@@ -765,10 +804,9 @@ SEXP countOccurDataFrameR(SEXP x) { // move to matrix if possible (change hash a
     K++;
   }
   R_xlen_t count = 0;
-  int *restrict h = (int*)calloc(M, sizeof(int));
-  SEXP ans_ct = PROTECT(allocVector(INTSXP, len_i));
-  int *restrict pans_l = (int*)calloc(len_i, sizeof(int));
-  int *restrict pans_ct = INTEGER(ans_ct);
+  int *restrict h = (int*)R_Calloc(M, int);
+  int *restrict pans_l = (int*)R_Calloc((size_t) len_i, int);
+  int *restrict pans_ct = (int*)R_Calloc((size_t) len_i, int);
   const int *restrict v = INTEGER(mlv);
   size_t id = 0;
   for (R_xlen_t i = 0; i < len_i; ++i) {
@@ -790,7 +828,7 @@ SEXP countOccurDataFrameR(SEXP x) { // move to matrix if possible (change hash a
     count++;
     label2:;
   }
-  free(h);
+  R_Free(h);
   SEXP indx = PROTECT(allocVector(INTSXP, count));
   SEXP cntr = PROTECT(allocVector(INTSXP, count));
   R_xlen_t ct = 0;
@@ -802,9 +840,10 @@ SEXP countOccurDataFrameR(SEXP x) { // move to matrix if possible (change hash a
       py[ct++] = i;
     }
   }
-  free(pans_l);
+  R_Free(pans_l);
+  R_Free(pans_ct);
   SEXP output = PROTECT(addColToDataFrame(PROTECT(subSetRowDataFrame(x, indx)),cntr, PROTECT(mkString("Count"))));
-  UNPROTECT(7);
+  UNPROTECT(6);
   return output;
 }
 
