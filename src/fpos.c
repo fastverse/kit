@@ -18,6 +18,11 @@
 
 #include "kit.h"
 
+static bool fpos_has_more_than_2_dims(SEXP x) {
+  SEXP dim = getAttrib(x, R_DimSymbol);
+  return dim != R_NilValue && XLENGTH(dim) > 2;
+}
+
 SEXP fposR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   SEXP ans = R_NilValue;
   int nprotect = 0;
@@ -27,14 +32,12 @@ SEXP fposR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   if (isDataFrame(ndle) || isDataFrame(hsk)) {
     error("Please note that data.frame(s) are not supported.");
   }
-  if (!R_compute_identical(PROTECT(GetArrayDimnames(ndle)), R_NilValue, 0)) {
-    error("Arrays are not supported for argument 'needle'.");
+  if (fpos_has_more_than_2_dims(ndle)) {
+    error("Arrays with more than 2 dimensions are not supported for argument 'needle'.");
   }
-  UNPROTECT(1);
-  if (!R_compute_identical(PROTECT(GetArrayDimnames(hsk)), R_NilValue, 0)) {
-    error("Arrays are not supported for argument 'haystack'.");
+  if (fpos_has_more_than_2_dims(hsk)) {
+    error("Arrays with more than 2 dimensions are not supported for argument 'haystack'.");
   }
-  UNPROTECT(1);
   if (isMatrix(ndle) || isMatrix(hsk)) {
     ans = PROTECT(fposMatR(ndle, hsk, all, overlap));
     nprotect++;

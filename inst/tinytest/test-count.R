@@ -110,7 +110,9 @@ f2 = factor(c("a","a","c","a"), c("a","b","c","d"))
   expect_identical(pcount(as.logical(x), value = TRUE), sapply(1:4, function(i) count(as.logical(x[i]), TRUE)), info="pcount-0014.005")
 
 
-  expect_error(pcount(as.logical(x), value = NULL), pattern = "argument is of length zero", fixed = TRUE, info="pcount-0014.006")
+  expect_error(pcount(as.logical(x), value = NULL), pattern = "Argument 'value' must be non NULL and length 1.", fixed = TRUE, info="pcount-0014.006")
+  expect_error(pcount(x, value = integer(0)), pattern = "Argument 'value' must be non NULL and length 1.", fixed = TRUE, info="pcount-0014.006b")
+  expect_error(pcount(x, value = c(NA_real_, 2)), pattern = "Argument 'value' must be non NULL and length 1.", fixed = TRUE, info="pcount-0014.006c")
 
 
   expect_identical(pcount(x, value = NA_real_), c(0L,0L,1L,0L), info="pcount-0014.007")

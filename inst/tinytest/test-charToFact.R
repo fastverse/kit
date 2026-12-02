@@ -21,7 +21,7 @@ x1 = sample(c(letters,LETTERS),1e2,TRUE)
   expect_identical(charToFact(x1), as.factor(x1), info="charToFact-0021.003")
 
 
-  expect_error(charToFact(c("2L","1L","3L"),nThread=1), pattern = "Argument 'nThread' (double) must be of type integer.", fixed = TRUE, info="charToFact-0021.004")
+  expect_identical(levels(charToFact(c("2L","1L","3L"),nThread=1)), c("1L","2L","3L"), info="charToFact-0021.004")
 
 
   expect_error(charToFact(1L), pattern = "Argument 'x' must be of type character.", fixed = TRUE, info="charToFact-0021.005")
@@ -95,3 +95,7 @@ local({
   expect_identical(actual, expected, info = "charToFact-0117.gctorture")
 })
 
+
+# --- names are preserved, like base::factor() (#10) ---
+x_named <- c(a = "b", b = "a")
+expect_identical(names(charToFact(x_named)), c("a", "b"), info="charToFact-names-001")

@@ -149,7 +149,7 @@ x11 = rep(x10,3L)
   expect_error(psort(x1,decreasing = 2), pattern = "Argument 'decreasing' must be TRUE or FALSE.", fixed = TRUE, info="psort-0020.053")
 
 
-  expect_error(psort(c("2L","1L","3L"),nThread=1), pattern = "Argument 'nThread' (double) must be of type integer.", fixed = TRUE, info="psort-0020.056")
+  expect_identical(psort(c("2L","1L","3L"),nThread=1), c("1L","2L","3L"), info="psort-0020.056")
 
 
   expect_error(psort(x1,c.locale = NA), pattern = "Argument 'c.locale' must be TRUE or FALSE.", fixed = TRUE, info="psort-0020.058")
@@ -256,3 +256,8 @@ local({
   expect_identical(psort(y, na.last = TRUE), sort(y, na.last = TRUE, method = "radix"),
                    info = "psort-long-prefix-na")
 })
+
+# --- the registered C helper refuses the removed index=TRUE path (#9) ---
+expect_error(.Call(kit:::CcpsortR, c("b", "a"), FALSE, 1L, NA, NULL, TRUE, TRUE),
+             pattern = "Argument 'index.return' is not supported.", fixed = TRUE,
+             info = "psort-cindex-001")

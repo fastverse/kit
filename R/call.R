@@ -1,12 +1,61 @@
 # Function calls
-charToFact  = function(x, decreasing=FALSE, addNA=TRUE, nThread=getOption("kit.nThread")) .Call(CcharToFactR, x, decreasing, nThread, NA, NULL, addNA)
+
+kit_ascii = function(x) isTRUE(.Call(CkitStrsAsciiR, x))
+kit_pair_mixed = function(a, b) isTRUE(.Call(CkitPairMixedEncR, a, b))
+
+# TRUE when one character vector, factor, matrix or data frame contains the
+# same text under more than one declared encoding. The check runs in C so the
+# common all-one-encoding path does not allocate an Encoding() vector.
+kit_needs_utf8 = function(x) {
+  if (is.character(x)) return(isTRUE(.Call(CkitMixedEncR, x)))
+  if (is.factor(x)) return(isTRUE(.Call(CkitMixedEncR, levels(x))))
+  if (is.data.frame(x)) return(any(vapply(x, kit_needs_utf8, logical(1))))
+  FALSE
+}
+
+# Convert only mixed-encoding character data to UTF-8, leaving all other input
+# unchanged. This keeps base R's equality rules without changing the fast path.
+kit_utf8 = function(x) {
+  if (is.character(x)) return(if (kit_needs_utf8(x)) enc2utf8(x) else x)
+  if (is.factor(x)) {
+    lev = levels(x)
+    if (isTRUE(.Call(CkitMixedEncR, lev))) levels(x) = enc2utf8(lev)
+    return(x)
+  }
+  if (is.data.frame(x)) {
+    for (j in seq_along(x)) {
+      col = x[[j]]
+      if ((is.character(col) || is.factor(col)) && kit_needs_utf8(col)) {
+        x[[j]] = kit_utf8(col)
+      }
+    }
+    return(x)
+  }
+  x
+}
+
+charToFact  = function(x, decreasing=FALSE, addNA=TRUE, nThread=getOption("kit.nThread"), checkEnc=FALSE) .Call(CcharToFactR, if (checkEnc) kit_utf8(x) else x, decreasing, nThread, NA, NULL, addNA)
 clearData   = function(x, verbose=FALSE) .Call(CclearMappingObjectR, x, checkVerbose(verbose))
-count       = function(x, value) .Call(CcountR, x, value)
+count       = function(x, value) {
+  if (is.character(x) && is.character(value) &&
+      !kit_ascii(value) && kit_pair_mixed(x, value)) {
+    x = enc2utf8(x)
+    value = enc2utf8(value)
+  }
+  .Call(CcountR, x, value)
+}
 countNA     = function(x) .Call(CcountNAR, x)
-countOccur  = function(x) .Call(CcountOccurR, x)
-fduplicated = function(x, fromLast = FALSE) .Call(CdupR, x, FALSE, fromLast)
-fpos        = function(needle, haystack, all=TRUE, overlap=TRUE) .Call(CfposR, needle, haystack, all, overlap)
-funique     = function(x, fromLast = FALSE) .Call(CdupR, x, TRUE, fromLast)
+countOccur  = function(x, checkEnc=FALSE) .Call(CcountOccurR, if (checkEnc) kit_utf8(x) else x)
+fduplicated = function(x, fromLast = FALSE, checkEnc=FALSE) .Call(CdupR, if (checkEnc) kit_utf8(x) else x, FALSE, fromLast)
+fpos        = function(needle, haystack, all=TRUE, overlap=TRUE) {
+  if (is.character(needle) && is.character(haystack) &&
+      !kit_ascii(needle) && kit_pair_mixed(needle, haystack)) {
+    needle = enc2utf8(needle)
+    haystack = enc2utf8(haystack)
+  }
+  .Call(CfposR, needle, haystack, all, overlap)
+}
+funique     = function(x, fromLast = FALSE, checkEnc=FALSE) .Call(CdupR, if (checkEnc) kit_utf8(x) else x, TRUE, fromLast)
 iif         = function(test, yes, no, na=NULL, tprom=FALSE, nThread=getOption("kit.nThread")) .Call(CiifR, test, yes, no, na, tprom, nThread)
 nif         = function(..., default=NULL) .Call(CnifR, default, parent.frame(), as.list(substitute(...())))
 nswitch     = function(x, ..., default=NULL, nThread=getOption("kit.nThread"), checkEnc = TRUE) .Call(CnswitchR, x, default, nThread, checkEnc, list(...))
@@ -27,7 +76,7 @@ prange      = function(..., na.rm=FALSE) .Call(CprangeR, na.rm, if (...length() 
 psum        = function(..., na.rm=FALSE) .Call(CpsumR,  na.rm, if (...length() == 1L && is.list(..1)) ..1 else list(...))
 setlevels   = function(x, old = levels(x), new, skip_absent=FALSE) invisible(.Call(CsetlevelsR, x, old, new, skip_absent))
 topn        = function(vec, n=6L, decreasing=TRUE, hasna=TRUE,index=TRUE) if(index) .Call(CtopnR, vec, n, decreasing, hasna, NULL) else vec[.Call(CtopnR, vec, n, decreasing, hasna, NULL)]
-uniqLen     = function(x) .Call(CdupLenR, x)
+uniqLen     = function(x, checkEnc=FALSE) .Call(CdupLenR, if (checkEnc) kit_utf8(x) else x)
 vswitch     = function(x, values, outputs, default=NULL, nThread=getOption("kit.nThread"), checkEnc = TRUE) .Call(CvswitchR, x, values, outputs, default, nThread, checkEnc)
 
 .onUnload   = function(libpath) library.dynam.unload("kit", libpath) #nocov
@@ -47,10 +96,27 @@ vswitch     = function(x, values, outputs, default=NULL, nThread=getOption("kit.
 } #nocov
 
 pcount      = function(..., value) {
-  if(is.na(value[1])) {
-    .Call(CpcountNAR, if (...length() == 1L && is.list(..1)) ..1 else list(...))
+  if (missing(value) || is.null(value) || length(value) != 1L) {
+    stop("Argument 'value' must be non NULL and length 1.")
+  }
+  x = if (...length() == 1L && is.list(..1)) ..1 else list(...)
+  if (is.character(value) && !is.na(value) && !kit_ascii(value)) {
+    mixed = FALSE
+    for (a in x) {
+      if (is.character(a) && kit_pair_mixed(value, a)) {
+        mixed = TRUE
+        break
+      }
+    }
+    if (mixed) {
+      value = enc2utf8(value)
+      x = lapply(x, function(a) if (is.character(a)) enc2utf8(a) else a)
+    }
+  }
+  if (isTRUE(is.na(value))) {
+    .Call(CpcountNAR, x)
   } else {
-    .Call(CpcountR, value, if (...length() == 1L && is.list(..1)) ..1 else list(...))
+    .Call(CpcountR, value, x)
   }
 }
 

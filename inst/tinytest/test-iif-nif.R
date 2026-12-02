@@ -598,6 +598,22 @@ x = structure(rnorm(n), class = 'abc')
 
   expect_identical(nif(TRUE, 1L, FALSE, stop("bang!")), 1L, info="nif-0003.072")
 
+  i_lazy <- 0L
+  expect_identical(nif({i_lazy <- i_lazy + 1L; i_lazy == 1L}, "yes", default = "no"), "yes", info="nif-0003.072b")
+  expect_identical(i_lazy, 1L, info="nif-0003.072c")
+  expect_identical(nif(c(TRUE, FALSE), "a", c(FALSE, FALSE), stop("unreachable")),
+                   c("a", NA_character_), info="nif-0003.072d")
+  expect_identical(nif(c(TRUE, FALSE), 1L, c(FALSE, FALSE), 2L, default = 3L),
+                   c(1L, 3L), info="nif-0003.072e")
+  expect_identical(nif(c(TRUE, FALSE), 1, c(FALSE, FALSE), 2, default = 3),
+                   c(1, 3), info="nif-0003.072f")
+  expect_identical(nif(c(TRUE, FALSE), TRUE, c(FALSE, FALSE), FALSE, default = TRUE),
+                   c(TRUE, TRUE), info="nif-0003.072g")
+  expect_identical(nif(c(TRUE, FALSE), 1 + 0i, c(FALSE, FALSE), 2 + 0i, default = 3 + 0i),
+                   c(1 + 0i, 3 + 0i), info="nif-0003.072h")
+  expect_identical(nif(c(TRUE, FALSE), list(1), c(FALSE, FALSE), list(2), default = list(3)),
+                   list(1, 3), info="nif-0003.072i")
+
 
   expect_identical(nif(test_vec1, 1L, test_vec2, 0:10), as.integer(c( 1, 1, 1, 1, 1, NA, 6, 7, 8, 9, 10)), info="nif-0003.073")
 

@@ -75,14 +75,26 @@ SEXP nswitchR(SEXP x, SEXP na, SEXP nthreads, SEXP chkenc, SEXP args) {
       UNPROTECT(1);
     }
   }
+  SEXP xclass = getAttrib(x, R_ClassSymbol);
+  SEXP xlevels = isFactor(x) ? getAttrib(x, R_LevelsSymbol) : R_NilValue;
   ssize_t *amask = (ssize_t*) R_alloc((size_t) n, sizeof(ssize_t));
   for (ssize_t i=0; i<n;++i) {
+    SEXP value_i = PTR_ETL(args, 2*i);
     if (isS4(PTR_ETL(args, 2*i+1))) {
       error("S4 class objects for argument '...' (item %zu) are not supported.", i+1);
     }
-    if (type1 != UTYPEOF(PTR_ETL(args,2*i))) {
+    if (type1 != UTYPEOF(value_i)) {
       error("Item 1 and %zu of '...' are not of the same type.",2*i+1);
     }
+    if (!R_compute_identical(xclass, PROTECT(getAttrib(value_i, R_ClassSymbol)), 0)) {
+      error("Item %zu of '...' and 'x' must have the same class.", 2*i+1);
+    }
+    UNPROTECT(1);
+    if (xlevels != R_NilValue &&
+        !R_compute_identical(xlevels, PROTECT(getAttrib(value_i, R_LevelsSymbol)), 0)) {
+      error("Item %zu of '...' and 'x' are both factor but their levels are different.", 2*i+1);
+    }
+    if (xlevels != R_NilValue) UNPROTECT(1);
     if (type0 != UTYPEOF(PTR_ETL(args,2*i+1))) {
       error("Item 2 and %zu of '...' are not of the same type.",2*i+2);
     }

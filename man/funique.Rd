@@ -7,13 +7,17 @@
 Similar to base R functions \code{duplicated} and \code{unique}, \code{fduplicated} and \code{funique} are slightly faster for vectors and much faster for \code{data.frame}. Function \code{uniqLen} is equivalent to base R \code{length(unique)} or \code{data.table::uniqueN}.
 }
 \usage{
-fduplicated(x, fromLast = FALSE)
-funique(x, fromLast = FALSE)
-uniqLen(x)
+fduplicated(x, fromLast = FALSE, checkEnc = FALSE)
+funique(x, fromLast = FALSE, checkEnc = FALSE)
+uniqLen(x, checkEnc = FALSE)
 }
 \arguments{
   \item{x}{ A vector, data.frame or matrix.}
   \item{fromLast}{ A logical value to indicate whether the search should start from the end or beginning. Default is \code{FALSE}.}
+  \item{checkEnc}{Logical. If \code{FALSE} (default), strings are compared
+  by their internal representation; this is the fast path and assumes one
+  encoding. Set \code{TRUE} to compare the same text stored as latin1 and
+  UTF-8 as equal, at the cost of one linear encoding scan.}
 }
 \value{
 Function \code{fduplicated} returns a logical vector and \code{funique} returns a vector of the same type as \code{x} without the duplicated value. Function \code{uniqLen} returns an integer.

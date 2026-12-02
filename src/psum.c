@@ -688,9 +688,7 @@ SEXP pcountR(SEXP x, SEXP args) {
       for (int i = 0; i < n; ++i) {
         const SEXP pa = PTR_ETL(args, i);
         for (ssize_t j = 0; j < len0; ++j) {
-          if (RCHAR(pa, j) == px) {
-            pans[j]++;
-          }
+          if (RCHAR(pa, j) == px) pans[j]++;
         }
       }
     } break;
@@ -749,9 +747,7 @@ SEXP pcountR(SEXP x, SEXP args) {
       for (int i = 0; i < n; ++i) {
         const SEXP pa = PTR_ETL(args, i);
         for (ssize_t j = 0; j < len0; ++j) {
-          if (RCHAR(pa, j) == px) {
-            pans[j]++;
-          }
+          if (RCHAR(pa, j) == px) pans[j]++;
         }
       }
     } break;

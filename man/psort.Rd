@@ -30,6 +30,8 @@ psort(x, decreasing=FALSE, na.last=NA,
   For non-character \code{x}, \code{psort()} warns and calls
   \code{base::sort()} with \code{method = "radix"} when
   \code{c.locale = TRUE}, and \code{method = "quick"} otherwise.
+
+  Names on \code{x} are not retained.
 }
 \value{
   A character vector with the values of \code{x} in sorted order.
