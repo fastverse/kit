@@ -33,6 +33,9 @@ setlevels(x, old=levels(x), new, skip_absent=FALSE)
 Replacements are applied simultaneously: a level in `new` is not matched
 again by a later entry in `old`.
 
+The factor is modified in place: any other name or data frame column
+that refers to the same factor sees the new levels.
+
 ## Value
 
 Returns an invisible and modified factor object.
