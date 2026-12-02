@@ -85,3 +85,31 @@ set.seed(123)
 
   expect_identical(setlevels(factor(c("A", "A", "B", "B", "B", "C")), c("A", "B", "D"), c("X", "Y", "Z"), TRUE), factor(c("X", "X", "Y", "Y", "Y", "C"), levels = c("X","Y","C")), info="setlevels-0007.25")
 
+
+# A 'new' value colliding with an untouched level must error and leave 'x' intact (#135).
+  x <- factor(c("A", "B"))
+  expect_error(setlevels(x, "A", "B"), pattern = "'new' introduces duplicated levels in 'x'. Please make sure no duplicated values are introduced.", fixed = TRUE, info="setlevels-0007.26")
+  expect_identical(levels(x), c("A", "B"), info="setlevels-0007.27")
+
+
+# A missing 'old' must error before any replacement, leaving 'x' intact (#135).
+  x <- factor(c("A", "B"))
+  expect_error(setlevels(x, c("A", "Z"), c("X", "Y")), pattern = "Element 'Z' of 'old' does not exist in 'x'.", fixed = TRUE, info="setlevels-0007.28")
+  expect_identical(levels(x), c("A", "B"), info="setlevels-0007.29")
+
+
+# 'old' and 'new' may overlap without a transient duplicate (#135).
+  expect_identical(setlevels(factor(c("A", "B")), c("A", "B"), c("B", "C")), factor(c("B", "C"), levels = c("B", "C")), info="setlevels-0007.30")
+
+
+# Successful calls change the caller's factor in place (#136).
+  x <- factor(c("A", "B"))
+  setlevels(x, "A", "Z")
+  expect_identical(levels(x), c("Z", "B"), info="setlevels-0007.31")
+
+
+# A 'new' NA colliding with an existing NA level must error and leave 'x' intact (#135).
+  x <- factor(c("A"), levels = c("A", NA), exclude = NULL)
+  expect_error(setlevels(x, "A", NA_character_), pattern = "'new' introduces duplicated levels in 'x'. Please make sure no duplicated values are introduced.", fixed = TRUE, info="setlevels-0007.32")
+  expect_identical(levels(x), c("A", NA), info="setlevels-0007.33")
+

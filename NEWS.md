@@ -10,6 +10,7 @@
 - Fix `nif()` segfaulting when called without condition/value pairs (e.g. `nif()` or `nif(default = 1)`): the argument count is now validated before any pair is read, and the call errors with a clear message (#130).
 - Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with a single argument: the one-argument fast path now maps `NA` to `FALSE`, matching base `any()` and the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is `c(FALSE, FALSE)` (#131).
 - Fix `shareData()` silently destroying an existing mapping when `map_name` ended in `_key`: the length object of `foo` is stored as `foo_key`, so sharing under `foo_key` overwrote it and `getData("foo")` failed. Names ending in `_key` are now rejected in `shmName()` with a clear error. Objects created under such a name by earlier versions can no longer be read through `getData()`; re-share them under a new name and remove the old mapping with OS tools (#139).
+- Fix `setlevels()` corrupting factors: a `new` value colliding with an untouched level produced duplicated levels, and a missing `old` value errored after earlier levels had already been replaced. The replacement is now built and validated on a copy of the levels and installed once, so errors leave `x` unchanged (#135). Overlapping `old` and `new` entries are now applied simultaneously, so a newly set level is not matched again by a later entry.
 
 - Fix integer `psum()` silently wrapping on overflow. Running sums are now checked past the integer range (and against `INT_MIN`, which is `NA` in R), so `psum(.Machine$integer.max, 1L)` returns `NA_integer_` with base's "NAs produced by integer overflow" warning, and overflow is sticky (`INT_MAX + 1 - 1` stays `NA`). Elements already `NA` no longer trigger a spurious overflow warning. The double and complex paths are unchanged (#129).
 
@@ -34,6 +35,8 @@
 - Fix a mapping leak in `getData` where the wrong region was unmapped during cleanup.
 
 ### Notes
+
+- Speed up `setlevels()` from quadratic to linear by hashing `old` once and scanning the levels once. The factor's data is no longer duplicated: the levels are changed in place and `x` is returned (#136).
 
 - Speed up `vswitch()` and `nswitch()` when there are many value/output pairs. For more than 8 pairs the implementation builds a value-to-last-pair hash map once and scans `x` in cache-sized blocks instead of comparing `x` against every value. Matching semantics are unchanged: integer/logical `NA` still matches `NA`, doubles/complex canonicalise `-0` and never match `NA`/`NaN`, strings compare `CHARSXP` identity, duplicate values keep the last pair, and threaded results stay deterministic. On 2m elements, 20 values are about 2-2.5x faster and 100 values 4.5-5.7x faster; the value-major path is kept for 8 or fewer pairs.
 
