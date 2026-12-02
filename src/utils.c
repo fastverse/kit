@@ -452,6 +452,9 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
       K++;
     }
   } else if (tx == LGLSXP) {
+    if(n >= 1073741824) {
+      error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
+    }
     M = 4;
     K = 2;
   } else {
