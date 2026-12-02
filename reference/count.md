@@ -20,7 +20,7 @@ countOccur(x, checkEnc = FALSE)
 - value:
 
   An element to look for. Must be non `NULL`, of length 1 and same type
-  as `x`.
+  as `x`. Missing values are not counted; use `countNA()` for that.
 
 - checkEnc:
 

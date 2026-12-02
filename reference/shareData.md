@@ -72,10 +72,13 @@ lightweight pointer-based alternative.
   the sharing session is killed, Windows closes its handles and the
   mapping disappears.
 
-**Scope.** Sharing works only on one machine and for the same user. It
-does not send data over a network. Use the same R version and the same
-version of kit when possible. External pointers and connections do not
-survive. Environments are copied, not shared.
+**Scope.** Sharing works only on one machine and for the same user. On
+POSIX systems an existing shared-memory object is used only when it
+belongs to the current user and has no group or other permissions;
+otherwise the call errors rather than reading or overwriting another
+user's object. It does not send data over a network. Use the same R
+version and the same version of kit when possible. External pointers and
+connections do not survive. Environments are copied, not shared.
 
 **Memory limits.** The operating system limits shared memory. On Linux,
 `/dev/shm` is often smaller than RAM, especially in containers. A large

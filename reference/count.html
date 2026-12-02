@@ -52,7 +52,8 @@
 <dd><p>A vector or list for <code>countNA</code>. A vector for <code>count</code> and a vector or <code>data.frame</code> for <code>countOccur</code>.</p></dd>
 
   <dt id="arg-value">value<a class="anchor" aria-label="anchor" href="#arg-value"></a></dt>
-<dd><p>An element to look for. Must be non <code>NULL</code>, of length 1 and same type as <code>x</code>.</p></dd>
+<dd><p>An element to look for. Must be non <code>NULL</code>, of length 1 and same type as <code>x</code>.
+  Missing values are not counted; use <code>countNA()</code> for that.</p></dd>
 
   <dt id="arg-checkenc">checkEnc<a class="anchor" aria-label="anchor" href="#arg-checkenc"></a></dt>
 <dd><p>Logical for <code>countOccur</code>. If <code>FALSE</code> (default),

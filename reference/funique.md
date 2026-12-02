@@ -18,7 +18,9 @@ uniqLen(x, checkEnc = FALSE)
 
 - x:
 
-  A vector, data.frame or matrix.
+  A vector, data.frame or matrix. Data frames with matrix, list or raw
+  columns are rejected because those columns do not have one scalar per
+  row.
 
 - fromLast:
 

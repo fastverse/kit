@@ -49,7 +49,9 @@
     <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
     <p></p>
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>A vector, data.frame or matrix.</p></dd>
+<dd><p>A vector, data.frame or matrix. Data frames with matrix, list or
+  raw columns are rejected because those columns do not have one scalar per
+  row.</p></dd>
 
   <dt id="arg-fromlast">fromLast<a class="anchor" aria-label="anchor" href="#arg-fromlast"></a></dt>
 <dd><p>A logical value to indicate whether the search should start from the end or beginning. Default is <code>FALSE</code>.</p></dd>
