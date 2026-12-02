@@ -499,7 +499,7 @@ z0 = sample(c(TRUE, FALSE, NA),1e3,TRUE)
   expect_error(pany(as.double(z), y, na.rm = TRUE), pattern = "Argument 1 is of type double. Only logical type is supported.Data.frame (of logical vectors) is also supported as a single input.", fixed = TRUE, info="pany-0010.009")
 
 
-  expect_identical(pany(NA, na.rm = TRUE), TRUE, info="pany-0010.010")
+  expect_identical(pany(NA, na.rm = TRUE), FALSE, info="pany-0010.010")
 
 
   expect_identical(pany(NA, na.rm = FALSE), NA, info="pany-0010.011")
@@ -512,6 +512,9 @@ z0 = sample(c(TRUE, FALSE, NA),1e3,TRUE)
 
 
   expect_identical(pany(data.frame(x,y), na.rm = FALSE), pany(x,y, na.rm = FALSE), info="pany-0010.014")
+
+
+  expect_identical(pany(c(NA, FALSE), na.rm = TRUE), c(FALSE, FALSE), info="pany-0010.015")
 
 x = c(1, 3, NA, 5)
 y = c(2, NA, 4, 1)
