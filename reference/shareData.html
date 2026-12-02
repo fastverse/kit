@@ -52,7 +52,7 @@
 <dd><p>An <span style="R">R</span> object, for example a vector or a <code>data.frame</code>.</p></dd>
 
   <dt id="arg-map-name">map_name<a class="anchor" aria-label="anchor" href="#arg-map-name"></a></dt>
-<dd><p>A character string. The name of the shared memory object. The function adds a leading <code>/</code> if it is missing. Use a simple name. Do not use a path or a Windows <code>Global</code> or <code>Local</code> prefix. A name can describe only one object: calling <code>shareData()</code> again under a name that is in use overwrites that object (or fails if the new object is larger), and the older pointer's <code>clearData()</code> then leaves the newer object in place.</p></dd>
+<dd><p>A character string. The name of the shared memory object. The function adds a leading <code>/</code> if it is missing. Use a simple name. Do not use a path or a Windows <code>Global</code> or <code>Local</code> prefix. Names ending in <code>_key</code> are rejected because <span class="pkg">kit</span> stores the length object under that suffix; such a name would overwrite the length object of the name without it. A name can describe only one object: calling <code>shareData()</code> again under a name that is in use overwrites that object (or fails if the new object is larger), and the older pointer's <code>clearData()</code> then leaves the newer object in place.</p></dd>
 
   <dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
 <dd><p>An external pointer returned by <code>shareData</code>.</p></dd>

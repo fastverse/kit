@@ -4,6 +4,79 @@
 
 #### Bug Fixes
 
+- Fix [`nif()`](https://fastverse.org/kit/reference/nif.md) segfaulting
+  when called without condition/value pairs
+  (e.g. [`nif()`](https://fastverse.org/kit/reference/nif.md) or
+  `nif(default = 1)`): the argument count is now validated before any
+  pair is read, and the call errors with a clear message
+  ([\#130](https://github.com/fastverse/kit/issues/130)).
+
+- Fix `pany(..., na.rm = TRUE)` treating `NA` as `TRUE` when called with
+  a single argument: the one-argument fast path now maps `NA` to
+  `FALSE`, matching base [`any()`](https://rdrr.io/r/base/any.html) and
+  the multi-argument path, so `pany(c(NA, FALSE), na.rm = TRUE)` is
+  `c(FALSE, FALSE)`
+  ([\#131](https://github.com/fastverse/kit/issues/131)).
+
+- Fix [`psort()`](https://fastverse.org/kit/reference/psort.md) on
+  all-unique character input with `NA`: with `decreasing = TRUE`,
+  `na.last = TRUE` left `NA` at the front, `na.last = FALSE` (with
+  `c.locale = FALSE`) moved it to the back, and `na.last = NA` could
+  keep it. `NA` is now moved to the requested end before removal,
+  matching base [`sort()`](https://rdrr.io/r/base/sort.html) for both
+  `c.locale` values
+  ([\#132](https://github.com/fastverse/kit/issues/132)).
+
+- Fix [`pprod()`](https://fastverse.org/kit/reference/psum.md) returning
+  a wrong complex product when an imaginary part is nonzero: the complex
+  branch now computes the real and imaginary parts before assigning
+  either, so `pprod(1+2i, 3+4i)` is `-5+10i` (both `na.rm` branches,
+  [\#133](https://github.com/fastverse/kit/issues/133)).
+
+- Fix
+  [`pfirst()`](https://fastverse.org/kit/reference/psum.md)/[`plast()`](https://fastverse.org/kit/reference/psum.md)
+  with a single argument returning a one-element list instead of the
+  input vector, so `pfirst(1:4)` is `1:4` and a one-column data frame
+  returns its column
+  ([\#134](https://github.com/fastverse/kit/issues/134)).
+
+- Fix [`setlevels()`](https://fastverse.org/kit/reference/setlevels.md)
+  corrupting factors: a `new` value colliding with an untouched level
+  produced duplicated levels, and a missing `old` value errored after
+  earlier levels had already been replaced. The replacement is now built
+  and validated on a copy of the levels and installed once, so errors
+  leave `x` unchanged
+  ([\#135](https://github.com/fastverse/kit/issues/135)). Overlapping
+  `old` and `new` entries are now applied simultaneously, so a newly set
+  level is not matched again by a later entry.
+
+- Fix [`fpos()`](https://fastverse.org/kit/reference/fpos.md) and
+  [`countOccur()`](https://fastverse.org/kit/reference/count.md)
+  overflow on inputs too large for their `int` loop indices and
+  search-space sizes.
+  [`fpos()`](https://fastverse.org/kit/reference/fpos.md) now refuses a
+  matrix whose size or search space exceeds `INT_MAX` (its search space,
+  offsets and loop indices are `int`) and a vector whose length or
+  search space exceeds `INT_MAX` before allocating the result, including
+  zero-length needles where the search space is one element larger than
+  the haystack, and
+  [`countOccur()`](https://fastverse.org/kit/reference/count.md) applies
+  its existing long-vector guard to logical vectors too, so these inputs
+  error with “Long vector not supported yet” instead of wrapping,
+  reading out of bounds or corrupting memory
+  ([\#138](https://github.com/fastverse/kit/issues/138)).
+
+- Fix [`shareData()`](https://fastverse.org/kit/reference/shareData.md)
+  silently destroying an existing mapping when `map_name` ended in
+  `_key`: the length object of `foo` is stored as `foo_key`, so sharing
+  under `foo_key` overwrote it and `getData("foo")` failed. Names ending
+  in `_key` are now rejected in `shmName()` with a clear error. Objects
+  created under such a name by earlier versions can no longer be read
+  through
+  [`getData()`](https://fastverse.org/kit/reference/shareData.md);
+  re-share them under a new name and remove the old mapping with OS
+  tools ([\#139](https://github.com/fastverse/kit/issues/139)).
+
 - Fix integer [`psum()`](https://fastverse.org/kit/reference/psum.md)
   silently wrapping on overflow. Running sums are now checked past the
   integer range (and against `INT_MIN`, which is `NA` in R), so
@@ -90,6 +163,13 @@
   during cleanup.
 
 #### Notes
+
+- Speed up
+  [`setlevels()`](https://fastverse.org/kit/reference/setlevels.md) from
+  quadratic to linear by hashing `old` once and scanning the levels
+  once. The factor’s data is no longer duplicated: the levels are
+  changed in place and `x` is returned
+  ([\#136](https://github.com/fastverse/kit/issues/136)).
 
 - Speed up [`vswitch()`](https://fastverse.org/kit/reference/vswitch.md)
   and [`nswitch()`](https://fastverse.org/kit/reference/vswitch.md) when

@@ -20,10 +20,13 @@ clearData(x, verbose=FALSE)
 
   A character string. The name of the shared memory object. The function
   adds a leading `/` if it is missing. Use a simple name. Do not use a
-  path or a Windows `Global` or `Local` prefix. A name can describe only
-  one object: calling `shareData()` again under a name that is in use
-  overwrites that object (or fails if the new object is larger), and the
-  older pointer's `clearData()` then leaves the newer object in place.
+  path or a Windows `Global` or `Local` prefix. Names ending in `_key`
+  are rejected because kit stores the length object under that suffix;
+  such a name would overwrite the length object of the name without it.
+  A name can describe only one object: calling `shareData()` again under
+  a name that is in use overwrites that object (or fails if the new
+  object is larger), and the older pointer's `clearData()` then leaves
+  the newer object in place.
 
 - x:
 

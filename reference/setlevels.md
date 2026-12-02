@@ -28,6 +28,11 @@ setlevels(x, old=levels(x), new, skip_absent=FALSE)
   Skip items in `old` that are missing (i.e. absent) in \`names(x)\`.
   Default `FALSE` halts with error if any are missing.
 
+## Details
+
+Replacements are applied simultaneously: a level in `new` is not matched
+again by a later entry in `old`.
+
 ## Value
 
 Returns an invisible and modified factor object.
