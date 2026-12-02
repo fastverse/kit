@@ -17,9 +17,99 @@
  */
 
 #include "kit.h"
+#include <string.h>
 
 SEXP ompEnabledR(void) {
   return omp_enabled ? ScalarLogical(TRUE) : ScalarLogical(FALSE);
+}
+
+/* TRUE when s has no byte >= 0x80. Such ASCII strings are always stored in the
+   native encoding, so pointer equality is sufficient when matching them. */
+bool kit_str_ascii(SEXP s) {
+  const unsigned char *p = (const unsigned char *) CHAR(s);
+  while (*p) {
+    if (*p >= 128) return false;
+    ++p;
+  }
+  return true;
+}
+
+/* TRUE when every string in x is ASCII. */
+SEXP kitStrsAsciiR(SEXP x) {
+  if (TYPEOF(x) != STRSXP) return ScalarLogical(FALSE);
+  const R_xlen_t n = XLENGTH(x);
+  const SEXP *restrict px = STRING_PTR_RO(x);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (!kit_str_ascii(px[i])) return ScalarLogical(FALSE);
+  }
+  return ScalarLogical(TRUE);
+}
+
+/* TRUE when the non-NA strings in x use more than one declared encoding. */
+SEXP kitMixedEncR(SEXP x) {
+  if (TYPEOF(x) != STRSXP) return ScalarLogical(FALSE);
+  const R_xlen_t n = XLENGTH(x);
+  const SEXP *restrict px = STRING_PTR_RO(x);
+  bool have = false;
+  cetype_t ce = CE_NATIVE;
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (px[i] == NA_STRING) continue;
+    const cetype_t cur = getCharCE(px[i]);
+    if (!have) {
+      ce = cur;
+      have = true;
+    } else if (cur != ce) {
+      return ScalarLogical(TRUE);
+    }
+  }
+  return ScalarLogical(FALSE);
+}
+
+/* TRUE when the non-NA strings in a and b together use more than one declared
+   encoding. */
+SEXP kitPairMixedEncR(SEXP a, SEXP b) {
+  if (TYPEOF(a) != STRSXP || TYPEOF(b) != STRSXP) return ScalarLogical(FALSE);
+  bool have = false;
+  cetype_t ce = CE_NATIVE;
+  for (int arg = 0; arg < 2; ++arg) {
+    const SEXP v = arg == 0 ? a : b;
+    const R_xlen_t n = XLENGTH(v);
+    const SEXP *restrict pv = STRING_PTR_RO(v);
+    for (R_xlen_t i = 0; i < n; ++i) {
+      if (pv[i] == NA_STRING) continue;
+      const cetype_t cur = getCharCE(pv[i]);
+      if (!have) {
+        ce = cur;
+        have = true;
+      } else if (cur != ce) {
+        return ScalarLogical(TRUE);
+      }
+    }
+  }
+  return ScalarLogical(FALSE);
+}
+
+/* TRUE when the string elements of a, b and c use more than one declared
+   encoding. NA strings have no text and are ignored. */
+static bool kit_mixed_encodings3(SEXP a, SEXP b, SEXP c) {
+  bool have = false;
+  cetype_t ce = CE_NATIVE;
+  for (int arg = 0; arg < 3; ++arg) {
+    const SEXP v = arg == 0 ? a : (arg == 1 ? b : c);
+    const R_xlen_t n = xlength(v);
+    for (R_xlen_t i = 0; i < n; ++i) {
+      const SEXP s = STRING_ELT(v, i);
+      if (s == NA_STRING) continue;
+      const cetype_t cur = getCharCE(s);
+      if (!have) {
+        ce = cur;
+        have = true;
+      } else if (cur != ce) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
@@ -52,7 +142,11 @@ SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
     error("Long vector not supported yet."); // # nocov
   }
   const bool absent = !LOGICAL(skip_absent)[0];
-  SEXP xchar = PROTECT(getAttrib(x, R_LevelsSymbol));
+  SEXP xchar0 = getAttrib(x, R_LevelsSymbol);
+  const bool conv = kit_mixed_encodings3(xchar0, old_lvl, new_lvl);
+  SEXP xchar = PROTECT(conv ? enc2UTF8(xchar0) : xchar0);
+  SEXP old = PROTECT(conv ? enc2UTF8(old_lvl) : old_lvl);
+  SEXP new = PROTECT(conv ? enc2UTF8(new_lvl) : new_lvl);
   const R_xlen_t nx = xlength(xchar);
   SEXP newlvl = PROTECT(duplicate(xchar));
 
@@ -67,7 +161,7 @@ SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
   int *h = (int*) R_Calloc(M, int);
   unsigned char *matched = (unsigned char*) R_Calloc((size_t) nlvl, unsigned char);
   for (R_xlen_t j = 0; j < nlvl; ++j) {
-    size_t id = HASH((intptr_t) STRING_ELT(old_lvl, j), K);
+    size_t id = HASH((intptr_t) STRING_ELT(old, j), K);
     while (h[id]) {
       id++; id %= M;
     }
@@ -78,8 +172,8 @@ SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
     size_t id = HASH((intptr_t) lvl, K);
     while (h[id]) {
       const int j = h[id] - 1;
-      if (STRING_ELT(old_lvl, j) == lvl) {
-        SET_STRING_ELT(newlvl, i, STRING_ELT(new_lvl, j));
+      if (STRING_ELT(old, j) == lvl) {
+        SET_STRING_ELT(newlvl, i, STRING_ELT(new, j));
         matched[j] = 1;
         break;
       }
@@ -90,7 +184,7 @@ SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
     if (!matched[j] && absent) {
       R_Free(h);
       R_Free(matched);
-      error("Element '%s' of 'old' does not exist in 'x'.", RCHAR(old_lvl, j));
+      error("Element '%s' of 'old' does not exist in 'x'.", RCHAR(old, j));
     }
   }
   R_Free(h);
@@ -99,7 +193,7 @@ SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent) {
     error("'new' introduces duplicated levels in 'x'. Please make sure no duplicated values are introduced.");
   }
   setAttrib(x, R_LevelsSymbol, newlvl);
-  UNPROTECT(2);
+  UNPROTECT(4);
   return x;
 }
 
@@ -165,9 +259,7 @@ SEXP countR(SEXP x, SEXP y) {
   case STRSXP: {
     const char* py = RCHAR(y, 0);
     for (ssize_t i=0; i<len_x; ++i) {
-      if (RCHAR(x, i) == py) {
-        cnt++;
-      }
+      if (RCHAR(x, i) == py) cnt++;
     }
   } break;
   default:

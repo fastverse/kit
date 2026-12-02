@@ -26,6 +26,41 @@ expect_identical(nswitch(c(enc1, enc2), enc1, 1, default = 0), c(1, 1), info="en
 expect_identical(nswitch(c(enc1, enc2), enc2, 1, default = 0), c(1, 1), info="enc-009")
 expect_identical(nswitch(c(enc1, enc2), enc1, 1, default = 0, checkEnc = TRUE), c(1, 1), info="enc-010")
 
+f_sw <- factor(c("b", "a"))
+expect_error(nswitch(f_sw, factor("a"), "A", factor("b"), "B"),
+             pattern = "Item 1 of '...' and 'x' are both factor but their levels are different.",
+             fixed = TRUE, info="enc-nswitch-class-001")
+expect_identical(nswitch(f_sw,
+                         factor("a", levels = levels(f_sw)), "A",
+                         factor("b", levels = levels(f_sw)), "B"),
+                 c("B", "A"), info="enc-nswitch-class-002")
+
+# --- count/unique/match/factor/setlevels must use the same text, not the
+# internal string representation (#1) ---
+x_enc <- c(enc1, enc2)
+expect_identical(count(x_enc, enc1), 2L, info="enc-count-001")
+expect_identical(pcount(x_enc, value = enc1), c(1L, 1L), info="enc-count-002")
+expect_identical(length(funique(x_enc, checkEnc = TRUE)), 1L, info="enc-uniq-001")
+expect_true(all(funique(x_enc, checkEnc = TRUE) == enc1), info="enc-uniq-002")
+expect_identical(fduplicated(x_enc, checkEnc = TRUE), c(FALSE, TRUE), info="enc-uniq-003")
+expect_identical(uniqLen(x_enc, checkEnc = TRUE), 1L, info="enc-uniq-004")
+expect_identical(nrow(countOccur(x_enc, checkEnc = TRUE)), 1L, info="enc-occur-001")
+expect_identical(fpos(enc1, x_enc), c(1L, 2L), info="enc-fpos-001")
+expect_identical(length(levels(charToFact(x_enc, checkEnc = TRUE))), 1L, info="enc-fact-001")
+expect_identical(length(funique(x_enc)), 2L, info="enc-uniq-005")
+expect_identical(fduplicated(x_enc), c(FALSE, FALSE), info="enc-uniq-007")
+expect_identical(uniqLen(x_enc), 2L, info="enc-uniq-006")
+expect_identical(nrow(countOccur(x_enc)), 2L, info="enc-occur-002")
+expect_identical(length(levels(charToFact(x_enc))), 2L, info="enc-fact-002")
+f_enc <- factor(enc1)
+setlevels(f_enc, old = enc2, new = "x")
+expect_identical(levels(f_enc), "x", info="enc-setlevels-001")
+df_enc <- data.frame(a = x_enc, b = c(1L, 1L))
+expect_identical(nrow(funique(df_enc, checkEnc = TRUE)), 1L, info="enc-df-001")
+expect_identical(fduplicated(df_enc, checkEnc = TRUE), c(FALSE, TRUE), info="enc-df-002")
+expect_identical(uniqLen(df_enc, checkEnc = TRUE), 1L, info="enc-df-003")
+expect_identical(nrow(funique(df_enc)), 2L, info="enc-df-004")
+
 # --- First element already UTF-8: later latin1 and NA must still convert (#107) ---
 x_enc <- c(enc2, enc1, NA_character_)
 v_enc <- c(enc1, enc2, NA_character_)

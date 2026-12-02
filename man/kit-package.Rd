@@ -30,7 +30,13 @@
   \code{\link{charToFact}} uses the session locale. Factor levels and sort
   order can thus differ between operating systems for non-ASCII text.
   \code{\link{vswitch}} and \code{\link{nswitch}} convert mixed encodings to
-  UTF-8 by default.
+  UTF-8 by default. \code{\link{count}}, \code{\link{pcount}} and
+  \code{\link{fpos}} also match mixed-encoding text. The hash-based
+  functions \code{\link{funique}}, \code{\link{fduplicated}},
+  \code{\link{uniqLen}}, \code{\link{countOccur}} and
+  \code{\link{charToFact}} use the fast internal-string comparison by
+  default; set \code{checkEnc = TRUE} to compare mixed-encoding text as
+  equal. \code{\link{setlevels}} always matches mixed-encoding text.
 }
 \seealso{
   \code{\link{psum}}, \code{\link{funique}}, \code{\link{topn}},

@@ -7,7 +7,7 @@
 }
 \usage{
 charToFact(x, decreasing=FALSE, addNA=TRUE,
-           nThread=getOption("kit.nThread"))
+           nThread=getOption("kit.nThread"), checkEnc=FALSE)
 }
 \arguments{
   \item{x}{A character vector.}
@@ -18,6 +18,10 @@ charToFact(x, decreasing=FALSE, addNA=TRUE,
   \code{NA} level is added.}
   \item{nThread}{Integer. Number of threads to use. Default is
   \code{getOption("kit.nThread")}.}
+  \item{checkEnc}{Logical. If \code{FALSE} (default), strings are compared
+  by their internal representation; this is the fast path and assumes one
+  encoding. Set \code{TRUE} to treat the same text stored as latin1 and
+  UTF-8 as equal, at the cost of one linear encoding scan.}
 }
 \details{
   Levels are sorted in the session locale. For non-ASCII text, the level order

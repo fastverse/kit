@@ -231,10 +231,10 @@ s2 = class2133(x=20191230)
   expect_error(fpos(TRUE, list(1:10)), pattern = "Type list for 'haystack' is not supported.", fixed = TRUE, info="fpos-0004.058")
 
 
-  expect_error(fpos(iris3, TRUE), pattern = "Arrays are not supported for argument 'needle'.", fixed = TRUE, info="fpos-0004.059")
+  expect_error(fpos(iris3, TRUE), pattern = "Arrays with more than 2 dimensions are not supported for argument 'needle'.", fixed = TRUE, info="fpos-0004.059")
 
 
-  expect_error(fpos(TRUE, iris3), pattern = "Arrays are not supported for argument 'haystack'.", fixed = TRUE, info="fpos-0004.060")
+  expect_error(fpos(TRUE, iris3), pattern = "Arrays with more than 2 dimensions are not supported for argument 'haystack'.", fixed = TRUE, info="fpos-0004.060")
 
 
   expect_error(fpos(TRUE, TRUE,c(TRUE,FALSE)), pattern = "Argument 'all' must be TRUE or FALSE and length 1.", fixed = TRUE, info="fpos-0004.061")
@@ -349,3 +349,13 @@ s2 = class2133(x=20191230)
 
 
   expect_identical(fpos(as.logical(c(1L,NA_integer_)), as.logical(c(1L,NA_integer_,1L,NA_integer_,1L)), all = TRUE, overlap = FALSE), c(1L,3L), info="fpos-0004.098")
+
+# --- matrix dimnames must not be mistaken for an unsupported array (#7) ---
+m_named <- matrix(1:4, 2, 2, dimnames = list(c("r1", "r2"), c("c1", "c2")))
+expect_identical(fpos(1L, m_named), matrix(c(1L, 1L), 1L, 2L), info="fpos-0004.099")
+
+# --- 3-D arrays are not flattened into a vector (#7) ---
+a_3d <- array(1:8, dim = c(2L, 2L, 2L))
+expect_error(fpos(1:2, a_3d),
+             pattern = "Arrays with more than 2 dimensions are not supported for argument 'haystack'.",
+             fixed = TRUE, info="fpos-0004.100")

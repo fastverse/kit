@@ -38,3 +38,11 @@ expect_true(no_error(kit:::.onAttach(NULL, "kit")), info="nthnull-attach-006")
 options(kit.nThread = NULL)
 expect_identical(iif(c(TRUE, FALSE), 1L, 0L), c(1L, 0L), info="nthnull-iif-001")
 expect_identical(vswitch(c("a", "b"), "a", 1L), c(1L, NA_integer_), info="nthnull-vswitch-001")
+
+# --- numeric thread option is accepted by every threaded function (#9) ---
+options(kit.nThread = 2)
+expect_identical(psort(c("b", "a")), c("a", "b"), info="nthnum-psort-001")
+expect_identical(levels(charToFact(c("b", "a"))), c("a", "b"), info="nthnum-charToFact-001")
+options(kit.nThread = NULL)
+expect_identical(psort(c("b", "a")), c("a", "b"), info="nthnum-psort-002")
+expect_identical(levels(charToFact(c("b", "a"))), c("a", "b"), info="nthnum-charToFact-002")

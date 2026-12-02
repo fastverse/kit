@@ -9,11 +9,16 @@ Simple functions to count the number of times an element occurs.
 \usage{
 count(x, value)
 countNA(x)
-countOccur(x)
+countOccur(x, checkEnc = FALSE)
 }
 \arguments{
   \item{x}{ A vector or list for \code{countNA}. A vector for \code{count} and a vector or \code{data.frame} for \code{countOccur}.}
   \item{value}{ An element to look for. Must be non \code{NULL}, of length 1 and same type as \code{x}.}
+  \item{checkEnc}{Logical for \code{countOccur}. If \code{FALSE} (default),
+  strings are compared by their internal representation; this is the fast
+  path and assumes one encoding. Set \code{TRUE} to treat the same text
+  stored as latin1 and UTF-8 as equal, at the cost of one linear encoding
+  scan.}
 }
 \value{
 For a vector \code{countNA} will return the total number of \code{NA} value. For a list, \code{countNA} will return a list with the number of \code{NA} in each item of the list.

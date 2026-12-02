@@ -252,6 +252,52 @@ SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads) {
   return ans;
 }
 
+static void nifFillDefault(SEXP ans, const SEXPTYPE type0, SEXP na,
+                           const bool nonna, const R_xlen_t *p,
+                           const R_xlen_t l, const ssize_t bmask) {
+  switch (type0) {
+  case LGLSXP: {
+    int *restrict pans = LOGICAL(ans);
+    const int *restrict pna = nonna ? LOGICAL(na) : NULL;
+    for (R_xlen_t j = 0; j < l; ++j)
+      pans[p[j]] = nonna ? pna[p[j] & bmask] : NA_LOGICAL;
+  } break;
+  case INTSXP: {
+    int *restrict pans = INTEGER(ans);
+    const int *restrict pna = nonna ? INTEGER(na) : NULL;
+    for (R_xlen_t j = 0; j < l; ++j)
+      pans[p[j]] = nonna ? pna[p[j] & bmask] : NA_INTEGER;
+  } break;
+  case REALSXP: {
+    double *restrict pans = REAL(ans);
+    const double *restrict pna = nonna ? REAL(na) : NULL;
+    for (R_xlen_t j = 0; j < l; ++j)
+      pans[p[j]] = nonna ? pna[p[j] & bmask] : NA_REAL;
+  } break;
+  case CPLXSXP: {
+    Rcomplex *restrict pans = COMPLEX(ans);
+    const Rcomplex *restrict pna = nonna ? COMPLEX(na) : NULL;
+    Rcomplex na_cplx; na_cplx.r = NA_REAL; na_cplx.i = NA_REAL;
+    for (R_xlen_t j = 0; j < l; ++j)
+      pans[p[j]] = nonna ? pna[p[j] & bmask] : na_cplx;
+  } break;
+  case STRSXP: {
+    const SEXP *restrict pna = nonna ? STRING_PTR_RO(na) : NULL;
+    for (R_xlen_t j = 0; j < l; ++j)
+      SET_STRING_ELT(ans, p[j], nonna ? pna[p[j] & bmask] : NA_STRING);
+  } break;
+  case VECSXP: {
+    if (nonna) {
+      const SEXP *restrict pna = SEXPPTR_RO(na);
+      for (R_xlen_t j = 0; j < l; ++j)
+        SET_VECTOR_ELT(ans, p[j], pna[p[j] & bmask]);
+    }
+  } break;
+  default:
+    error("Type %s is not supported.", type2char(type0));
+  }
+}
+
 SEXP nifR(SEXP na, SEXP rho, SEXP args) {
   R_len_t n=length(args);
   if (n % 2) {
@@ -264,6 +310,9 @@ SEXP nifR(SEXP na, SEXP rho, SEXP args) {
   }
   SEXP cons0 = PROTECT(eval(PTR_ETL(args,0),rho));
   SEXP out0 = PROTECT(eval(PTR_ETL(args,1),rho));
+  if (!isLogical(cons0)) {
+    error("Argument #1 must be logical.");
+  }
   if (isS4(out0)) {
     error("S4 class objects are not supported.");
   }
@@ -301,30 +350,49 @@ SEXP nifR(SEXP na, SEXP rho, SEXP args) {
     }
   }
   SEXP ans = PROTECT(allocVector(type0, len0));
-  SEXP tracker = PROTECT(allocVector(INTSXP, len0));
-  int *restrict p = INTEGER(tracker);
+  R_xlen_t *restrict p = (R_xlen_t*) R_alloc((size_t) len0, sizeof(R_xlen_t));
+  for (R_xlen_t j = 0; j < len0; ++j) p[j] = j;
   copyMostAttrib(out0, ans);
   n = n/2;
   const int dn = n-1;
+  const ssize_t bmask = len_na > 1 ? SSIZE_MAX : 0;
   for (int i=0; i<n; ++i) {
     const bool imask = i==0;
-    REPROTECT(cons = eval(PTR_ETL(args, 2*i), rho), Icons);
-    REPROTECT(outs = eval(PTR_ETL(args, 2*i+1), rho), Iouts);
+    if (imask) {
+      cons = cons0;
+      outs = out0;
+    } else {
+      REPROTECT(cons = eval(PTR_ETL(args, 2*i), rho), Icons);
+      if (!isLogical(cons)) {
+        error("Argument #%d must be logical.", 2*i+1);
+      }
+    }
+    if (xlength(cons) != len0) {
+      error("Argument #%d has a different length than argument #1. "
+              "Please make sure all logical conditions have the same length.",
+              i*2+1);
+    }
+    const int *restrict pcons = LOGICAL(cons);
+    bool any = false;
+    for (R_xlen_t j = 0; j < len2; ++j) {
+      if (pcons[p[j]] == 1) { any = true; break; }
+    }
+    if (!any) {
+      if (i == dn) {
+        nifFillDefault(ans, type0, na, nonna, p, len2, bmask);
+        break;
+      }
+      continue;
+    }
+    if (!imask) {
+      REPROTECT(outs = eval(PTR_ETL(args, 2*i+1), rho), Iouts);
+    }
     if (isS4(outs)) {
       error("S4 class objects are not supported.");
     }
-    if (!isLogical(cons)) {
-      error("Argument #%d must be logical.", 2*i+1);
-    }
-    const int *restrict pcons = LOGICAL(cons);
     R_xlen_t l = 0;
     SEXPTYPE type1 = UTYPEOF(outs);
     if (!imask) {
-      if (xlength(cons) != len0) {
-        error("Argument #%d has a different length than argument #1. "
-                "Please make sure all logical conditions have the same length.",
-                i*2+1);
-      }
       if (type1 != type0) {
         error("Argument #%d is of type %s, however argument #2 is of type %s. "
                 "Please make sure all output values have the same type.",
@@ -525,6 +593,6 @@ SEXP nifR(SEXP na, SEXP rho, SEXP args) {
     }
     len2 = l;
   }
-  UNPROTECT(8);
+  UNPROTECT(7);
   return ans;
 }
