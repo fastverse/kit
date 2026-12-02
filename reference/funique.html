@@ -40,9 +40,9 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">fduplicated</span><span class="op">(</span><span class="va">x</span>, fromLast <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="fu">funique</span><span class="op">(</span><span class="va">x</span>, fromLast <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="fu">uniqLen</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">fduplicated</span><span class="op">(</span><span class="va">x</span>, fromLast <span class="op">=</span> <span class="cn">FALSE</span>, checkEnc <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="fu">funique</span><span class="op">(</span><span class="va">x</span>, fromLast <span class="op">=</span> <span class="cn">FALSE</span>, checkEnc <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="fu">uniqLen</span><span class="op">(</span><span class="va">x</span>, checkEnc <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -53,6 +53,12 @@
 
   <dt id="arg-fromlast">fromLast<a class="anchor" aria-label="anchor" href="#arg-fromlast"></a></dt>
 <dd><p>A logical value to indicate whether the search should start from the end or beginning. Default is <code>FALSE</code>.</p></dd>
+
+  <dt id="arg-checkenc">checkEnc<a class="anchor" aria-label="anchor" href="#arg-checkenc"></a></dt>
+<dd><p>Logical. If <code>FALSE</code> (default), strings are compared
+  by their internal representation; this is the fast path and assumes one
+  encoding. Set <code>TRUE</code> to compare the same text stored as latin1 and
+  UTF-8 as equal, at the cost of one linear encoding scan.</p></dd>
 
 </dl></div>
     <div class="section level2">

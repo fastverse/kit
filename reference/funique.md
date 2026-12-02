@@ -9,9 +9,9 @@ Similar to base R functions `duplicated` and `unique`, `fduplicated` and
 ## Usage
 
 ``` r
-fduplicated(x, fromLast = FALSE)
-funique(x, fromLast = FALSE)
-uniqLen(x)
+fduplicated(x, fromLast = FALSE, checkEnc = FALSE)
+funique(x, fromLast = FALSE, checkEnc = FALSE)
+uniqLen(x, checkEnc = FALSE)
 ```
 
 ## Arguments
@@ -24,6 +24,13 @@ uniqLen(x)
 
   A logical value to indicate whether the search should start from the
   end or beginning. Default is `FALSE`.
+
+- checkEnc:
+
+  Logical. If `FALSE` (default), strings are compared by their internal
+  representation; this is the fast path and assumes one encoding. Set
+  `TRUE` to compare the same text stored as latin1 and UTF-8 as equal,
+  at the cost of one linear encoding scan.
 
 ## Value
 

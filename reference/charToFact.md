@@ -7,7 +7,7 @@ much faster and only for converting a character vector to a factor.
 
 ``` r
 charToFact(x, decreasing=FALSE, addNA=TRUE,
-           nThread=getOption("kit.nThread"))
+           nThread=getOption("kit.nThread"), checkEnc=FALSE)
 ```
 
 ## Arguments
@@ -30,6 +30,13 @@ charToFact(x, decreasing=FALSE, addNA=TRUE,
 
   Integer. Number of threads to use. Default is
   `getOption("kit.nThread")`.
+
+- checkEnc:
+
+  Logical. If `FALSE` (default), strings are compared by their internal
+  representation; this is the fast path and assumes one encoding. Set
+  `TRUE` to treat the same text stored as latin1 and UTF-8 as equal, at
+  the cost of one linear encoding scan.
 
 ## Details
 

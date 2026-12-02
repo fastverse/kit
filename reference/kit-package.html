@@ -63,7 +63,13 @@
   <code><a href="charToFact.html">charToFact</a></code> uses the session locale. Factor levels and sort
   order can thus differ between operating systems for non-ASCII text.
   <code><a href="vswitch.html">vswitch</a></code> and <code><a href="vswitch.html">nswitch</a></code> convert mixed encodings to
-  UTF-8 by default.</p>
+  UTF-8 by default. <code><a href="count.html">count</a></code>, <code><a href="psum.html">pcount</a></code> and
+  <code><a href="fpos.html">fpos</a></code> also match mixed-encoding text. The hash-based
+  functions <code><a href="funique.html">funique</a></code>, <code><a href="funique.html">fduplicated</a></code>,
+  <code><a href="funique.html">uniqLen</a></code>, <code><a href="count.html">countOccur</a></code> and
+  <code><a href="charToFact.html">charToFact</a></code> use the fast internal-string comparison by
+  default; set <code>checkEnc = TRUE</code> to compare mixed-encoding text as
+  equal. <code><a href="setlevels.html">setlevels</a></code> always matches mixed-encoding text.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

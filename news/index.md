@@ -4,6 +4,56 @@
 
 #### Bug Fixes
 
+- Make string comparison honour declared encodings in
+  [`count()`](https://fastverse.org/kit/reference/count.md),
+  [`pcount()`](https://fastverse.org/kit/reference/psum.md),
+  [`fpos()`](https://fastverse.org/kit/reference/fpos.md) and
+  [`setlevels()`](https://fastverse.org/kit/reference/setlevels.md): the
+  same text stored as latin1 and UTF-8 is now one value, matching
+  base R. [`funique()`](https://fastverse.org/kit/reference/funique.md),
+  [`fduplicated()`](https://fastverse.org/kit/reference/funique.md),
+  [`uniqLen()`](https://fastverse.org/kit/reference/funique.md),
+  [`countOccur()`](https://fastverse.org/kit/reference/count.md) and
+  [`charToFact()`](https://fastverse.org/kit/reference/charToFact.md)
+  gain `checkEnc` to do the same; it defaults to `FALSE` so the previous
+  fast internal-string path is unchanged unless mixed encodings are
+  requested explicitly.
+
+- Fix [`nif()`](https://fastverse.org/kit/reference/nif.md) evaluating
+  the first condition twice and evaluating later pair outputs even when
+  their condition can never match. The first pair now reuses its already
+  evaluated condition and value, and an unused pair can no longer run
+  side effects or [`stop()`](https://rdrr.io/r/base/stop.html).
+
+- Fix [`nif()`](https://fastverse.org/kit/reference/nif.md) writing row
+  positions into an `int` tracker on conditions longer than `INT_MAX`;
+  positions are now stored in `R_xlen_t`.
+
+- Fix [`pcount()`](https://fastverse.org/kit/reference/psum.md)
+  bypassing its length check for `value = integer(0)` or a value vector
+  of length greater than 1; these now error instead of silently counting
+  `NA`s.
+
+- Fix [`nswitch()`](https://fastverse.org/kit/reference/vswitch.md) not
+  checking that each value has the same class and factor levels as `x`,
+  which could match factor values by their internal codes.
+
+- Fix [`fpos()`](https://fastverse.org/kit/reference/fpos.md) rejecting
+  ordinary matrices that have dimnames, and rejecting 3-D arrays instead
+  of flattening them into a vector.
+
+- Accept a numeric `kit.nThread` option in
+  [`psort()`](https://fastverse.org/kit/reference/psort.md) and
+  [`charToFact()`](https://fastverse.org/kit/reference/charToFact.md),
+  like the other threaded functions.
+  [`charToFact()`](https://fastverse.org/kit/reference/charToFact.md)
+  now keeps names, and the
+  [`psort()`](https://fastverse.org/kit/reference/psort.md)
+  documentation records that it drops them.
+
+- Remove the unfinished `index = TRUE` path in the registered C helper
+  `cpsortR()`; it now returns a clear error.
+
 - Fix [`nif()`](https://fastverse.org/kit/reference/nif.md) segfaulting
   when called without condition/value pairs
   (e.g. [`nif()`](https://fastverse.org/kit/reference/nif.md) or
@@ -163,6 +213,9 @@
   during cleanup.
 
 #### Notes
+
+- Keep `.git` out of source tarballs and remove the macOS `a.out.dSYM`
+  probe file during configuration.
 
 - Speed up
   [`setlevels()`](https://fastverse.org/kit/reference/setlevels.md) from

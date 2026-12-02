@@ -32,6 +32,19 @@ operating systems for non-ASCII text.
 [`vswitch`](https://fastverse.org/kit/reference/vswitch.md) and
 [`nswitch`](https://fastverse.org/kit/reference/vswitch.md) convert
 mixed encodings to UTF-8 by default.
+[`count`](https://fastverse.org/kit/reference/count.md),
+[`pcount`](https://fastverse.org/kit/reference/psum.md) and
+[`fpos`](https://fastverse.org/kit/reference/fpos.md) also match
+mixed-encoding text. The hash-based functions
+[`funique`](https://fastverse.org/kit/reference/funique.md),
+[`fduplicated`](https://fastverse.org/kit/reference/funique.md),
+[`uniqLen`](https://fastverse.org/kit/reference/funique.md),
+[`countOccur`](https://fastverse.org/kit/reference/count.md) and
+[`charToFact`](https://fastverse.org/kit/reference/charToFact.md) use
+the fast internal-string comparison by default; set `checkEnc = TRUE` to
+compare mixed-encoding text as equal.
+[`setlevels`](https://fastverse.org/kit/reference/setlevels.md) always
+matches mixed-encoding text.
 
 ## See also
 

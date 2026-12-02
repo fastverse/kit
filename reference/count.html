@@ -42,7 +42,7 @@
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">count</span><span class="op">(</span><span class="va">x</span>, <span class="va">value</span><span class="op">)</span></span>
 <span><span class="fu">countNA</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
-<span><span class="fu">countOccur</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">countOccur</span><span class="op">(</span><span class="va">x</span>, checkEnc <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -53,6 +53,13 @@
 
   <dt id="arg-value">value<a class="anchor" aria-label="anchor" href="#arg-value"></a></dt>
 <dd><p>An element to look for. Must be non <code>NULL</code>, of length 1 and same type as <code>x</code>.</p></dd>
+
+  <dt id="arg-checkenc">checkEnc<a class="anchor" aria-label="anchor" href="#arg-checkenc"></a></dt>
+<dd><p>Logical for <code>countOccur</code>. If <code>FALSE</code> (default),
+  strings are compared by their internal representation; this is the fast
+  path and assumes one encoding. Set <code>TRUE</code> to treat the same text
+  stored as latin1 and UTF-8 as equal, at the cost of one linear encoding
+  scan.</p></dd>
 
 </dl></div>
     <div class="section level2">

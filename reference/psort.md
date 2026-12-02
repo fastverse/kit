@@ -47,6 +47,8 @@ For non-character `x`, `psort()` warns and calls
 `method = "radix"` when `c.locale = TRUE`, and `method = "quick"`
 otherwise.
 
+Names on `x` are not retained.
+
 ## Value
 
 A character vector with the values of `x` in sorted order.
