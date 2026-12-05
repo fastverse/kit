@@ -138,6 +138,22 @@ z0 = rnorm(1000L)
 
   expect_identical(psum(c(NA_integer_, 1L, NA_integer_), c(2L, NA_integer_, 3L), na.rm = TRUE), c(2L, 1L, 3L), info="psum-0074.001")
 
+  # Exact int64/overflow boundaries and 20-argument no-overflow path.
+  expect_identical(psum(-2147483647L, 0L), -2147483647L, info="psum-0128.001")
+  expect_warning(res <- psum(-2147483647L, -1L),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0128.002")
+  expect_identical(res, NA_integer_, info="psum-0128.003")
+  expect_warning(res <- psum(c(.Machine$integer.max, -2147483647L), c(1L, -1L)),
+                 pattern = "NAs produced by integer overflow", fixed = TRUE,
+                 info="psum-0128.004")
+  expect_identical(res, c(NA_integer_, NA_integer_), info="psum-0128.005")
+  x20 <- rep(1L, 10000L)
+  expect_identical(do.call(psum, rep(list(x20), 20L)), rep(20L, 10000L),
+                   info="psum-0128.006")
+  expect_silent(res <- psum(c(NA_integer_, .Machine$integer.max), c(1L, 0L)))
+  expect_identical(res, c(NA_integer_, .Machine$integer.max), info="psum-0128.007")
+
   expect_identical(psum(c(NA_real_, 1, NaN), c(2, NA_real_, 3), na.rm = TRUE), c(2, 1, 3), info="psum-0074.002")
 
   expect_identical(psum(c(NA_complex_, 1+2i, complex(real=NaN, imaginary=3)), c(2+0i, NA_complex_, 4+5i), na.rm = TRUE), c(2+0i, 1+2i, 4+5i), info="psum-0074.003")

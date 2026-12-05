@@ -94,6 +94,12 @@
 
 - Fix a mapping leak in `getData` where the wrong region was unmapped during cleanup.
 
+### Performance
+
+- Speed up `psum()` on integer inputs by accumulating in 32-bit C integers and using the compiler's checked-add builtin instead of a 64-bit comparison for every element. Intermediate overflow stays sticky: later valid additions cannot clear an earlier overflow, and the same `NA` plus warning is returned. The 20-argument, 1-million-element case from #128 is about 40% faster than the previous overflow-checked loop (#128).
+
+- Speed up `psort()` on large, mostly distinct character vectors by sorting the input directly instead of building a duplicate table, sorting the unique values and mapping every element back. The 300k high-cardinality case from #124 is about 13% faster than 0.0.21 and about 20% faster than the previous implementation (#124).
+
 ### Notes
 
 - Keep `.git` out of source tarballs and remove the macOS `a.out.dSYM` probe file during configuration.
