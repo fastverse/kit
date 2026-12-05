@@ -1,6 +1,6 @@
 # Changelog
 
-## kit 0.0.22 (development version)
+## kit 0.0.22 (2026-12-05)
 
 #### Bug Fixes
 
