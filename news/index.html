@@ -86,6 +86,11 @@
 <li><p>Fix a mapping leak in <code>getData</code> where the wrong region was unmapped during cleanup.</p></li>
 </ul></div>
 <div class="section level4">
+<h4 id="performance-0-0-22">Performance<a class="anchor" aria-label="anchor" href="#performance-0-0-22"></a></h4>
+<ul><li><p>Speed up <code><a href="../reference/psum.html">psum()</a></code> on integer inputs by accumulating in 32-bit C integers and using the compiler’s checked-add builtin instead of a 64-bit comparison for every element. Intermediate overflow stays sticky: later valid additions cannot clear an earlier overflow, and the same <code>NA</code> plus warning is returned. The 20-argument, 1-million-element case from <a href="https://github.com/fastverse/kit/issues/128" class="external-link">#128</a> is about 40% faster than the previous overflow-checked loop (<a href="https://github.com/fastverse/kit/issues/128" class="external-link">#128</a>).</p></li>
+<li><p>Speed up <code><a href="../reference/psort.html">psort()</a></code> on large, mostly distinct character vectors by sorting the input directly instead of building a duplicate table, sorting the unique values and mapping every element back. The 300k high-cardinality case from <a href="https://github.com/fastverse/kit/issues/124" class="external-link">#124</a> is about 13% faster than 0.0.21 and about 20% faster than the previous implementation (<a href="https://github.com/fastverse/kit/issues/124" class="external-link">#124</a>).</p></li>
+</ul></div>
+<div class="section level4">
 <h4 id="notes-0-0-22">Notes<a class="anchor" aria-label="anchor" href="#notes-0-0-22"></a></h4>
 <ul><li><p>Keep <code>.git</code> out of source tarballs and remove the macOS <code>a.out.dSYM</code> probe file during configuration.</p></li>
 <li><p>Speed up <code><a href="../reference/setlevels.html">setlevels()</a></code> from quadratic to linear by hashing <code>old</code> once and scanning the levels once. The factor’s data is no longer duplicated: the levels are changed in place and <code>x</code> is returned (<a href="https://github.com/fastverse/kit/issues/136" class="external-link">#136</a>).</p></li>
