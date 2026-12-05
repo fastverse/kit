@@ -1,4 +1,4 @@
-# kit 0.0.22 <small>(development version)</small>
+# kit 0.0.22 <small>(2026-12-05)</small>
 
 ### Bug Fixes
 
