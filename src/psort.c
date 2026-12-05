@@ -417,7 +417,63 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
     error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
   }
   const int xlen   = (int)XLENGTH(x);
-  
+  const SEXP *restrict pxin = STRING_PTR_RO(x);
+
+  /* With mostly distinct strings the unique table is pure overhead: sorting
+     all values once is cheaper than deduplicating, sorting the unique values
+     and mapping every input through the result. */
+  if (cl && kit_likely_high_card_str(pxin, xlen, 1)) {
+    SEXP valSorted = dcr ? rsortrev(x) : rsort(x);
+    PROTECT_INDEX ipx;
+    PROTECT_WITH_INDEX(valSorted, &ipx);
+    const int nlen = (int)XLENGTH(valSorted);
+    SEXP *restrict pvalSorted = (SEXP*)STRING_PTR_RO(valSorted);
+    bool has_dup = false;
+    for (int i = 1; i < nlen; ++i) {
+      if (pvalSorted[i] == pvalSorted[i-1]) {
+        has_dup = true;
+        break;
+      }
+    }
+    int NAidx = -1;
+    for (int i = 0; i < nlen; ++i) {
+      if (pvalSorted[i] == NA_STRING) {
+        NAidx = i;
+        break;
+      }
+    }
+    const int na_front = na_pos == 0;
+    if (NAidx >= 0 && NAidx != (na_front ? 0 : nlen-1)) {
+      if (na_front) {
+        memmove(pvalSorted+1, pvalSorted, NAidx*sizeof(SEXP));
+        pvalSorted[0] = NA_STRING;
+      } else {
+        memmove(pvalSorted+NAidx, pvalSorted+NAidx+1, (nlen - (NAidx + 1))*sizeof(SEXP));
+        pvalSorted[nlen-1] = NA_STRING;
+      }
+    }
+    if (na_pos == NA_LOGICAL) {
+      int ct = 0;
+      for (int i = nlen-1; i >= 0; --i) {
+        if (pvalSorted[i] == NA_STRING) {
+          ct++;
+        } else {
+          break;
+        }
+      }
+      if (ct > 0) {
+        REPROTECT(valSorted = Rf_xlengthgets(valSorted, nlen-ct), ipx);
+      }
+    }
+    /* The deduplicating path copies most attributes; do the same whenever
+       there were duplicates, while the all-unique path returns a bare vector. */
+    if (has_dup) {
+      copyMostAttrib(x, valSorted);
+    }
+    UNPROTECT(1);
+    return valSorted;
+  }
+
   SEXP uVals = PROTECT(dupVecSort(x));
   const int n = (int)XLENGTH(uVals);
   

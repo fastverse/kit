@@ -257,6 +257,27 @@ local({
                    info = "psort-long-prefix-na")
 })
 
+# --- high-cardinality input from issue #124 ---
+set.seed(1)
+x124 <- paste0(sample(letters, 300000, TRUE), sample(1:1000000, 300000, TRUE))
+expect_identical(psort(x124), sort(x124, method = "radix"),
+                 info = "psort-0124.001")
+expect_identical(psort(x124, decreasing = TRUE),
+                 sort(x124, decreasing = TRUE, method = "radix"),
+                 info = "psort-0124.002")
+
+# The high-cardinality shortcut must still keep duplicates and handle NA.
+set.seed(2)
+xdup <- c(sample(x124, 300000, TRUE), NA_character_)
+for (na in list(TRUE, FALSE, NA)) {
+  expect_identical(psort(xdup, na.last = na),
+                   sort(xdup, na.last = na, method = "radix"),
+                   info = paste("psort-0124.dup", if (is.na(na)) "na" else na))
+  expect_identical(psort(xdup, decreasing = TRUE, na.last = na),
+                   sort(xdup, decreasing = TRUE, na.last = na, method = "radix"),
+                   info = paste("psort-0124.dup-dec", if (is.na(na)) "na" else na))
+}
+
 # --- the registered C helper refuses the removed index=TRUE path (#9) ---
 expect_error(.Call(kit:::CcpsortR, c("b", "a"), FALSE, 1L, NA, NULL, TRUE, TRUE),
              pattern = "Argument 'index.return' is not supported.", fixed = TRUE,

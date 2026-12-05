@@ -18,6 +18,16 @@
 
 #include "kit.h"
 
+static inline bool psum_int_add(const int a, const int b, int *out) {
+#if defined(__GNUC__) || defined(__clang__)
+  return __builtin_add_overflow(a, b, out) || *out == NA_INTEGER;
+#else
+  const int64_t sum = (int64_t) a + b;
+  *out = (int) sum;
+  return sum > INT_MAX || sum <= INT_MIN;
+#endif
+}
+
 SEXP psumR(SEXP na, SEXP args) {
   if (!IS_BOOL(na)) {
     error("Argument 'na.rm' must be TRUE or FALSE and length 1.");
@@ -67,37 +77,38 @@ SEXP psumR(SEXP na, SEXP args) {
   case INTSXP: {
     int *restrict pans =INTEGER(ans);
     bool overflow = false;
-    enum { BLOCK = 4096 };
-    int64_t acc[BLOCK];
+    enum { BLOCK = 2048 };
+    int acc[BLOCK];
     uint8_t na[BLOCK];
+    uint8_t ov[BLOCK];
     for (ssize_t off = 0; off < len0; off += BLOCK) {
       const ssize_t blen = len0 - off < BLOCK ? len0 - off : BLOCK;
       for (ssize_t j = 0; j < blen; ++j) {
         const int a = pans[off + j];
         acc[j] = a == NA_INTEGER ? 0 : a;
         na[j] = (uint8_t) (a == NA_INTEGER && !narm);
+        ov[j] = 0;
       }
       for (int i = 1; i < n; ++i) {
         const int *restrict pa = INTEGER(PTR_ETL(args, i));
         for (ssize_t j = 0; j < blen; ++j) {
-          if (na[j]) continue; // already NA: base gives NA without an overflow warning
           const int b = pa[off + j];
           if (b == NA_INTEGER) {
             if (!narm) na[j] = 1;
-            continue;
-          }
-          // INT_MIN is NA_INTEGER in R, so reaching it is overflow too.
-          const int64_t s = acc[j] + b;
-          if (s > INT_MAX || s <= INT_MIN) {
-            na[j] = 1;
-            overflow = true;
           } else {
-            acc[j] = s;
+            int sum;
+            const bool bad = psum_int_add(acc[j], b, &sum);
+            acc[j] = sum;
+            ov[j] |= (uint8_t) ((!na[j]) & bad);
           }
         }
       }
       for (ssize_t j = 0; j < blen; ++j) {
-        pans[off + j] = na[j] ? NA_INTEGER : (int) acc[j];
+        if (ov[j]) {
+          overflow = true;
+          na[j] = 1;
+        }
+        pans[off + j] = na[j] ? NA_INTEGER : acc[j];
       }
     }
     if (overflow) {
