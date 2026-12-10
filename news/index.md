@@ -346,6 +346,43 @@
   faster than 0.0.21 and about 20% faster than the previous
   implementation ([\#124](https://github.com/fastverse/kit/issues/124)).
 
+- Fix torn reads in
+  [`shareData()`](https://fastverse.org/kit/reference/shareData.md)/[`getData()`](https://fastverse.org/kit/reference/shareData.md):
+  the length segment now carries a commit token (odd while writing, even
+  when complete, published last). A
+  [`getData()`](https://fastverse.org/kit/reference/shareData.md) racing
+  a re-share of the same name fails with an error instead of returning a
+  mixture of two payloads.
+
+- Remove shared mutable state from
+  [`psort()`](https://fastverse.org/kit/reference/psort.md)/[`charToFact()`](https://fastverse.org/kit/reference/charToFact.md):
+  the lookup table size is now passed explicitly and probing is bounded,
+  so a lookup miss errors instead of looping forever. Also merges the
+  ascending/descending radix sorts into one.
+
+- Speed up
+  [`countOccur()`](https://fastverse.org/kit/reference/count.md) on
+  factors and logicals by counting by code in O(levels) memory (several
+  times faster there; invalid codes fold into the NA slot as before).
+
+- Use the bounded selection heap in
+  [`topn()`](https://fastverse.org/kit/reference/topn.md) for all
+  numeric sizes (the radix fallback for large `n` and replacement-heavy
+  inputs is unchanged), replacing four copied scan implementations.
+  [`topn()`](https://fastverse.org/kit/reference/topn.md) on empty input
+  now returns `integer(0)` instead of warning then erroring, and `n` of
+  length ≠ 1 errors clearly.
+
+- Generate the duplicated per-type loops in
+  [`nswitch()`](https://fastverse.org/kit/reference/vswitch.md) and
+  [`fpos()`](https://fastverse.org/kit/reference/fpos.md) from single
+  loop bodies, and remove dead commented-out code in
+  [`pprod()`](https://fastverse.org/kit/reference/psum.md)/[`psort()`](https://fastverse.org/kit/reference/psort.md).
+  No behaviour change.
+
+- Tests/CI: regression tests for the above; macOS CI installs libomp so
+  the OpenMP determinism tests run there too.
+
 #### Notes
 
 - Keep `.git` out of source tarballs and remove the macOS `a.out.dSYM`

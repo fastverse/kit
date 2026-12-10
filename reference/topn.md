@@ -46,13 +46,14 @@ topn(vec, n=6L, decreasing=TRUE, hasna=TRUE, index=TRUE)
 
 ## Details
 
-For small `n`, `topn()` uses memory proportional to `n`. It falls back
-to [`base::order()`](https://rdrr.io/r/base/order.html) when `n > 1500`
-and `hasna = TRUE`, or when `n > 2000` and `hasna = FALSE`. It also
-falls back when the selection scan has to rescan too often, for example
-when `vec` is already sorted in the opposite direction. The fallback
-allocates a full-length index: about 4 bytes per element. This can use
-much more memory than the fast path.
+For small `n`, `topn()` uses memory proportional to `n`: selection keeps
+a bounded heap of the `n` best elements. It falls back to
+[`base::order()`](https://rdrr.io/r/base/order.html) when `n > 1500` and
+`hasna = TRUE`, or when `n > 2000` and `hasna = FALSE`, and also when
+the heap has to replace too often, for example when `vec` is already
+sorted in the opposite direction. The fallback allocates a full-length
+index: about 4 bytes per element. This can use much more memory than the
+fast path.
 
 For inputs longer than `.Machine$integer.max`, `topn()` keeps a heap of
 at most `n` entries instead, so memory stays proportional to `n` (about

@@ -89,13 +89,13 @@ The resulting order is the same as
 </dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>For small <code>n</code>, <code>topn()</code> uses memory proportional to <code>n</code>.
-  It falls back to <code><a href="https://rdrr.io/r/base/order.html" class="external-link">base::order()</a></code> when <code>n &gt; 1500</code> and
-  <code>hasna = TRUE</code>, or when <code>n &gt; 2000</code> and <code>hasna = FALSE</code>.
-  It also falls back when the selection scan has to rescan too often, for
-  example when <code>vec</code> is already sorted in the opposite direction. The
-  fallback allocates a full-length index: about 4 bytes per element. This can
-  use much more memory than the fast path.</p>
+    <p>For small <code>n</code>, <code>topn()</code> uses memory proportional to <code>n</code>:
+  selection keeps a bounded heap of the <code>n</code> best elements. It falls
+  back to <code><a href="https://rdrr.io/r/base/order.html" class="external-link">base::order()</a></code> when <code>n &gt; 1500</code> and <code>hasna = TRUE</code>,
+  or when <code>n &gt; 2000</code> and <code>hasna = FALSE</code>, and also when the heap
+  has to replace too often, for example when <code>vec</code> is already sorted
+  in the opposite direction. The fallback allocates a full-length index:
+  about 4 bytes per element. This can use much more memory than the fast path.</p>
 <p>For inputs longer than <code>.Machine$integer.max</code>, <code>topn()</code> keeps a
   heap of at most <code>n</code> entries instead, so memory stays proportional to
   <code>n</code> (about 24 bytes per entry plus 8 bytes per returned index). Unlike
