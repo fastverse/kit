@@ -497,6 +497,58 @@ SEXP kitStrsAsciiR(SEXP x);
 SEXP kitMixedEncR(SEXP x);
 SEXP kitPairMixedEncR(SEXP a, SEXP b);
 SEXP enc2UTF8(SEXP x);
+extern SEXP addColToDataFrame(SEXP df, SEXP mcol, SEXP coln);
+extern SEXP callToOrder (SEXP x, const char* method, bool desc, bool na);
+extern SEXP charToFactR(SEXP x, SEXP decreasingArg, SEXP nthread, SEXP nalast, SEXP env, SEXP addNA);
+extern SEXP countR(SEXP x, SEXP y);
+extern SEXP countNAR(SEXP x);
+extern SEXP countOccurR(SEXP x);
+extern SEXP countOccurDataFrameR(SEXP x);
+extern SEXP cpsortR(SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP index, SEXP clocale);
+extern SEXP dfToMatrix(SEXP df);
+extern SEXP dupR(SEXP x, SEXP uniq, SEXP fromLast);
+extern SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast);
+extern SEXP dupVecIndexOnlyR(SEXP x);
+extern SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast);
+extern SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast);
+extern SEXP dupLenR(SEXP x);
+extern SEXP dupLenDataFrameR(SEXP x);
+extern SEXP dupLenMatrixR(SEXP x);
+extern SEXP dupLenVecR(SEXP x);
+extern SEXP fposR(SEXP needle, SEXP haystack, SEXP all, SEXP overlap);
+extern SEXP fposMatR(SEXP needle, SEXP haystack, SEXP all, SEXP overlap);
+extern SEXP fposVectR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap);
+extern SEXP iifR(SEXP l, SEXP a, SEXP b, SEXP na, SEXP tprom, SEXP nthreads);
+extern SEXP nifR(SEXP na, SEXP rho, SEXP args);
+extern SEXP nswitchR(SEXP x, SEXP na, SEXP nthreads, SEXP chkenc, SEXP args);
+extern SEXP ompEnabledR(void);
+extern SEXP pallR(SEXP na, SEXP args);
+extern SEXP panyR(SEXP na, SEXP args);
+extern SEXP pcountR(SEXP x, SEXP args);
+extern SEXP pcountNAR(SEXP args);
+extern SEXP pfirstR(SEXP last, SEXP args);
+extern SEXP fpminR(SEXP na, SEXP args);
+extern SEXP fpmaxR(SEXP na, SEXP args);
+extern SEXP pmeanR(SEXP na, SEXP args);
+extern SEXP pprodR(SEXP na, SEXP args);
+extern SEXP prangeR(SEXP na, SEXP args);
+extern SEXP psumR(SEXP na, SEXP args);
+extern SEXP setlevelsR(SEXP x, SEXP old_lvl, SEXP new_lvl, SEXP skip_absent);
+extern SEXP subSetRowDataFrame(SEXP df, SEXP rws);
+extern SEXP subSetRowMatrix(SEXP mat, SEXP rws);
+extern SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env);
+extern SEXP vswitchR(SEXP x, SEXP values, SEXP outputs, SEXP na, SEXP nthreads, SEXP chkenc);
+
+extern SEXP createMappingObjectR(SEXP MapName, SEXP MapLength, SEXP DataObject, SEXP verboseArg);
+extern SEXP getMappingObjectR(SEXP MapName, SEXP MapLength, SEXP verboseArg);
+extern SEXP clearMappingObjectR(SEXP ext, SEXP verboseArg);
+
+bool isMixEnc(SEXP x);
+bool kit_str_ascii(SEXP s);
+SEXP kitStrsAsciiR(SEXP x);
+SEXP kitMixedEncR(SEXP x);
+SEXP kitPairMixedEncR(SEXP a, SEXP b);
+SEXP enc2UTF8(SEXP x);
 void kit_switch_hash(SEXP ans, SEXP x, SEXP values, SEXP outputs, SEXP na,
                      SEXPTYPE type_x, SEXPTYPE type_o, R_xlen_t len_x,
                      R_xlen_t len_values, R_xlen_t len_na, int nth, bool nonna,

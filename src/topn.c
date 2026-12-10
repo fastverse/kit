@@ -19,7 +19,8 @@
 #include "kit.h"
 
 /*
- * Bounded top-n selection for long numeric vectors (> INT_MAX elements) (#83).
+ * Bounded top-n selection, also used for long numeric vectors (> INT_MAX
+ * elements) (#83) where a full order() index would need ~8 bytes/element.
  *
  * The previous radix order() path allocated a full-length index vector
  * (8 * length bytes, ~17 GB for 2^31 elements) only to return n indices,
@@ -47,11 +48,11 @@ typedef struct {
  * ordered by 'decreasing' with ties keeping index order (stable, like
  * radix order(); -0.0 and 0.0 compare equal, and are both non-missing).
  */
-static bool tnBefore(const tnEntry *restrict a, const tnEntry *restrict b, const bool dcr) {
-  if (a->na != b->na) {
+static bool tnBefore(const tnEntry *restrict a, const tnEntry *restrict b, const bool dcr, const bool nalast) {
+  if (nalast && a->na != b->na) {
     return b->na;                      /* b missing and a not -> a first */
   }
-  if (a->na) {
+  if (nalast && a->na) {
     return a->idx < b->idx;            /* missing entries keep index order */
   }
   if (a->val != b->val) {
@@ -64,7 +65,7 @@ static bool tnBefore(const tnEntry *restrict a, const tnEntry *restrict b, const
  * root holds the entry that ranks LAST in the final order: the element
  * evicted when a better candidate arrives. 'hsize' is the current heap size.
  */
-static void tnEvictSiftDown(tnEntry *restrict h, const R_xlen_t hsize, R_xlen_t i, const bool dcr) {
+static void tnEvictSiftDown(tnEntry *restrict h, const R_xlen_t hsize, R_xlen_t i, const bool dcr, const bool nalast) {
   for (;;) {
     const R_xlen_t l = 2 * i + 1;
     if (l >= hsize) {
@@ -72,8 +73,8 @@ static void tnEvictSiftDown(tnEntry *restrict h, const R_xlen_t hsize, R_xlen_t 
     }
     const R_xlen_t r = l + 1;
     /* the child that ranks last: r ranks after l exactly when l ranks before r */
-    R_xlen_t c = (r < hsize && tnBefore(h + l, h + r, dcr)) ? r : l;
-    if (tnBefore(h + c, h + i, dcr)) {
+    R_xlen_t c = (r < hsize && tnBefore(h + l, h + r, dcr, nalast)) ? r : l;
+    if (tnBefore(h + c, h + i, dcr, nalast)) {
       /* the last-ranked child ranks before the parent: parent already holds the worst spot */
       break;
     }
@@ -92,7 +93,51 @@ static void tnEvictSiftDown(tnEntry *restrict h, const R_xlen_t hsize, R_xlen_t 
 #define TN_INT_AT(p, v, i) ((p) ? (p)[i] : INTEGER_ELT(v, i))
 #define TN_REAL_AT(p, v, i) ((p) ? (p)[i] : REAL_ELT(v, i))
 
-static SEXP topnLong(SEXP vec, const R_xlen_t len0, const bool dcr) {
+static SEXP topnRadix(SEXP vec, const int len0, const bool dcr);
+
+/* Scan loops for topnLong, instantiated per (accessor, direction, nalast)
+   so the hot loop is a plain compare against a cached root value, like the
+   old scan. Heap indices are all < i, so a candidate beats the root only on
+   value (ties keep the earlier index); the full comparator runs only inside
+   the sift on replacement. Adversarial (reverse-ordered) input replaces
+   often; bail to the radix path then, as the old scan did. */
+#define TN_SCAN_INT(AT, DCR, NALAST) do { \
+  int root_int = (int) h[0].val; \
+  bool root_na = (NALAST) && h[0].na; \
+  for (i = len0; i < len1; ++i) { \
+    const int v = AT; \
+    if ((NALAST) && v == NA_INTEGER) continue; \
+    if (DCR ? v > root_int : ((NALAST && root_na) || v < root_int)) { \
+      h[0] = (tnEntry) {.val = (double) v, .idx = i, .na = (v == NA_INTEGER)}; \
+      tnEvictSiftDown(h, len0, 0, dcr, nalast); \
+      root_int = (int) h[0].val; \
+      root_na = (NALAST) && h[0].na; \
+      if (len1 <= INT_MAX && len0 > 64 && ++replacements > len1 / 8) { \
+        return topnRadix(vec, (int) len0, dcr); \
+      } \
+    } \
+  } \
+} while (0)
+#define TN_SCAN_REAL(AT, DCR, NALAST) do { \
+  double root_val = h[0].val; \
+  bool root_na = (NALAST) && h[0].na; \
+  for (i = len0; i < len1; ++i) { \
+    const double v = AT; \
+    if ((NALAST) && ISNAN(v)) continue; \
+    if ((NALAST && root_na) || (DCR ? v > root_val : v < root_val)) { \
+      h[0] = (tnEntry) {.val = v, .idx = i, .na = ISNAN(v)}; \
+      tnEvictSiftDown(h, len0, 0, dcr, nalast); \
+      root_val = h[0].val; \
+      root_na = (NALAST) && h[0].na; \
+      if (len1 <= INT_MAX && len0 > 64 && ++replacements > len1 / 8) { \
+        return topnRadix(vec, (int) len0, dcr); \
+      } \
+    } \
+  } \
+} while (0)
+
+
+static SEXP topnLong(SEXP vec, const R_xlen_t len0, const bool dcr, const bool nalast) {
   const R_xlen_t len1 = xlength(vec);
   const SEXPTYPE tvec = UTYPEOF(vec);
   tnEntry *restrict h = (tnEntry*)R_alloc((size_t)len0, sizeof(tnEntry));
@@ -121,33 +166,24 @@ static SEXP topnLong(SEXP vec, const R_xlen_t len0, const bool dcr) {
     }
   }
   for (R_xlen_t k = len0 / 2; k-- > 0; ) {
-    tnEvictSiftDown(h, len0, k, dcr);
+    tnEvictSiftDown(h, len0, k, dcr, nalast);
   }
-  /* scan: a candidate replaces the worst kept element when it ranks before it;
-   * missing candidates never do (their index is always larger) */
+  R_xlen_t replacements = 0;
   if (tvec == INTSXP) {
-    for (i = len0; i < len1; ++i) {
-      const int v = TN_INT_AT(pint, vec, i);
-      if (v == NA_INTEGER) {
-        continue;
-      }
-      const tnEntry cand = {.val = (double)v, .idx = i, .na = false};
-      if (tnBefore(&cand, h + 0, dcr)) {
-        h[0] = cand;
-        tnEvictSiftDown(h, len0, 0, dcr);
-      }
+    if (pint) {
+      if (nalast) { if (dcr) TN_SCAN_INT(pint[i], true, true); else TN_SCAN_INT(pint[i], false, true); }
+      else        { if (dcr) TN_SCAN_INT(pint[i], true, false); else TN_SCAN_INT(pint[i], false, false); }
+    } else {
+      if (nalast) { if (dcr) TN_SCAN_INT(INTEGER_ELT(vec, i), true, true); else TN_SCAN_INT(INTEGER_ELT(vec, i), false, true); }
+      else        { if (dcr) TN_SCAN_INT(INTEGER_ELT(vec, i), true, false); else TN_SCAN_INT(INTEGER_ELT(vec, i), false, false); }
     }
   } else {
-    for (i = len0; i < len1; ++i) {
-      const double v = TN_REAL_AT(pdbl, vec, i);
-      if (ISNAN(v)) {
-        continue;
-      }
-      const tnEntry cand = {.val = v, .idx = i, .na = false};
-      if (tnBefore(&cand, h + 0, dcr)) {
-        h[0] = cand;
-        tnEvictSiftDown(h, len0, 0, dcr);
-      }
+    if (pdbl) {
+      if (nalast) { if (dcr) TN_SCAN_REAL(pdbl[i], true, true); else TN_SCAN_REAL(pdbl[i], false, true); }
+      else        { if (dcr) TN_SCAN_REAL(pdbl[i], true, false); else TN_SCAN_REAL(pdbl[i], false, false); }
+    } else {
+      if (nalast) { if (dcr) TN_SCAN_REAL(REAL_ELT(vec, i), true, true); else TN_SCAN_REAL(REAL_ELT(vec, i), false, true); }
+      else        { if (dcr) TN_SCAN_REAL(REAL_ELT(vec, i), true, false); else TN_SCAN_REAL(REAL_ELT(vec, i), false, false); }
     }
   }
   /* the heap already has the root-first 'worst' order, so a plain heapsort
@@ -156,7 +192,16 @@ static SEXP topnLong(SEXP vec, const R_xlen_t len0, const bool dcr) {
     const tnEntry t = h[0];
     h[0] = h[e];
     h[e] = t;
-    tnEvictSiftDown(h, e, 0, dcr);
+    tnEvictSiftDown(h, e, 0, dcr, nalast);
+  }
+  if (len1 <= INT_MAX) {
+    SEXP ans = PROTECT(allocVector(INTSXP, len0));
+    int *restrict pans = INTEGER(ans);
+    for (i = 0; i < len0; ++i) {
+      pans[i] = (int) (h[i].idx + 1);
+    }
+    UNPROTECT(1);
+    return ans;
   }
   SEXP ans = PROTECT(allocVector(REALSXP, len0));
   double *restrict pans = REAL(ans);
@@ -179,27 +224,23 @@ static SEXP topnRadix(SEXP vec, const int len0, const bool dcr) {
   return ans;
 }
 
-/* The linear scan rescans all len0 candidates after every replacement, so
- * opposite-ordered input costs O(len1 * len0). Bail out to the radix path,
- * which already handles large n, once the rescan work exceeds a few full
- * passes over the input (#74). */
-#define TN_RESCAN_OR_RADIX() \
-  do { \
-    work += len0; \
-    if (work > budget) { \
-      SEXP radix_ans = topnRadix(vec, len0, dcr); \
-      UNPROTECT(1 + nprotect); \
-      return radix_ans; \
-    } \
-  } while (0)
+
 
 SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
   (void) env; // kept for the registered C API; internal calls use the base namespace
-  int len0 = asInteger(n);
   const R_xlen_t len1 = xlength(vec);
   if (isS4(vec)) {
     error("S4 class objects are not supported.");
   }
+  if (xlength(n) != 1) {
+    error("Argument 'n' must be length 1.");
+  }
+  if (len1 == 0) {
+    SEXP ans = PROTECT(allocVector(INTSXP, 0));
+    UNPROTECT(1);
+    return ans;
+  }
+  int len0 = asInteger(n);
   if (len0 > len1) {
     warning("'n' is larger than length of 'vec'. 'n' will be set to length of 'vec'.");
     len0 = (int)len1;
@@ -266,7 +307,7 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
   // decreasing = TRUE, which errors on long vectors in base R.
   if (len1 > INT_MAX && (tvec == INTSXP || tvec == REALSXP)) {
     // only exercised by KIT_TEST_LONG_VECTOR: the heap scan is O(len1)
-    SEXP ans = topnLong(vec, len0, dcr); // # nocov
+    SEXP ans = topnLong(vec, len0, dcr, true); // # nocov
     UNPROTECT(nprotect); // # nocov
     return ans; // # nocov
   }
@@ -275,314 +316,10 @@ SEXP topnR(SEXP vec, SEXP n, SEXP dec, SEXP hasna, SEXP env) {
     UNPROTECT(nprotect);
     return ans;
   }
-  // Random input costs about n^2*ln(len1/n) rescan comparisons: at
-  // len1 = 2e6 and n = 1500 that is ~16.2M, just over 8*len1, which forced a
-  // full radix sort. 16*len1 keeps random input on the scan, and adversarial
-  // input still bails out. 'double' keeps the counter wide on 32-bit builds,
-  // where R_xlen_t is a 32-bit int and 16*len1 can overflow.
-  const double budget = 16.0 * (double)len1;
-  double work = 0;
-  SEXP ans = PROTECT(allocVector(INTSXP, len0));
-  int *restrict pans = INTEGER(ans);
-  int tmp;
-  if (dcr) {
-    switch(tvec) {
-    case INTSXP: {
-      int i, j, idx = 0;
-      const int *restrict pvec = INTEGER(vec);
-      int min_value = pvec[0];
-      if (vhasna) {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if (pvec[i] <= min_value || pvec[i] == NA_INTEGER) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (pvec[i] == NA_INTEGER) {
-            continue;
-          }
-          if (pvec[i] > min_value) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if ((min_value > pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) || pvec[pans[j]] == NA_INTEGER) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          for (j = i; j > 0 && (pvec[tmp] > pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1])); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      } else {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if (pvec[i] <= min_value) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (pvec[i] > min_value) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if (min_value > pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          for (j = i; j > 0 && (pvec[tmp] > pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1])); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      }
-    } break;
-    case REALSXP: {
-      int i, j, idx = 0;
-      const double *restrict pvec = REAL(vec);
-      double min_value = pvec[0];
-      if (vhasna) {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if (pvec[i] <= min_value || ISNAN(pvec[i])) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (ISNAN(pvec[i])) {
-            continue;
-          }
-          if (pvec[i] > min_value || ISNAN(min_value)) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if ((min_value > pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) || ISNAN(pvec[pans[j]])) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          for (j = i; j > 0 && (pvec[tmp] > pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1]) || (!ISNAN(pvec[tmp]) && ISNAN(pvec[pans[j-1]]))); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      } else {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if (pvec[i] <= min_value) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (pvec[i] > min_value) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if (min_value > pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          for (j = i; j > 0 && (pvec[tmp] > pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1])); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      }
-    } break;
-    default:
-      error("Type %s is not supported.", type2char(tvec));
-    }
-  } else {
-    switch(tvec) {
-    case INTSXP: {
-      int i, j, idx = 0;
-      const int *restrict pvec = INTEGER(vec);
-      int min_value = pvec[0];
-      if (vhasna) {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if ((pvec[i] >= min_value && min_value != NA_INTEGER) || pvec[i] == NA_INTEGER) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (pvec[i] == NA_INTEGER) {
-            continue;
-          }
-          if (pvec[i] < min_value || min_value == NA_INTEGER) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if (((min_value < pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) && min_value != NA_INTEGER) || pvec[pans[j]] == NA_INTEGER) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          if (pvec[tmp] == NA_INTEGER) {
-            continue;
-          }
-          for (j = i; j > 0 && (pvec[tmp] < pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1]) || pvec[pans[j-1]] == NA_INTEGER); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      } else {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if (pvec[i] >= min_value) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (pvec[i] < min_value) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if (min_value < pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          for (j = i; j > 0 && (pvec[tmp] < pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1])); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      }
-    } break;
-    case REALSXP: {
-      int i, j, idx = 0;
-      const double *restrict pvec = REAL(vec);
-      double min_value = pvec[0];
-      if (vhasna) {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if (pvec[i] >= min_value || ISNAN(pvec[i])) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (ISNAN(pvec[i])) {
-            continue;
-          }
-          if (pvec[i] < min_value || ISNAN(min_value)) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if ((min_value < pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) || ISNAN(pvec[pans[j]])) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          for (j = i; j > 0 && (pvec[tmp] < pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1]) || (!ISNAN(pvec[tmp]) && ISNAN(pvec[pans[j-1]]))); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      } else {
-        for (i = 0; i < len0; ++i) {
-          pans[i] = i;
-          if (pvec[i] >= min_value) {
-            min_value = pvec[i];
-            idx = i;
-          }
-        }
-        for (i = len0; i < len1; ++i) {
-          if (pvec[i] < min_value) {
-            min_value = pvec[i];
-            pans[idx] = i;
-            TN_RESCAN_OR_RADIX();
-            for (j = 0; j <len0; ++j) {
-              if (min_value < pvec[pans[j]] || (min_value == pvec[pans[j]] && pans[idx] < pans[j])) {
-                min_value = pvec[pans[j]];
-                idx = j;
-              }
-            }
-          }
-        }
-        for (i = 0; i < len0; ++i) {
-          tmp = pans[i];
-          for (j = i; j > 0 && (pvec[tmp] < pvec[pans[j-1]] || (pvec[tmp] == pvec[pans[j-1]] && tmp < pans[j-1])); --j) {
-            pans[j] = pans[j-1];
-          }
-          pans[j] = tmp;
-        }
-        for (i =0; i < len0; ++i) {
-          pans[i]++;
-        }
-      }
-    } break;
-    default:
-      error("Type %s is not supported.", type2char(tvec));
-    }
+  if (tvec != INTSXP && tvec != REALSXP) {
+    error("Type %s is not supported.", type2char(tvec));
   }
-  UNPROTECT(1 + nprotect);
+  SEXP ans = topnLong(vec, len0, dcr, vhasna);
+  UNPROTECT(nprotect);
   return ans;
 }

@@ -100,6 +100,19 @@
 
 - Speed up `psort()` on large, mostly distinct character vectors by sorting the input directly instead of building a duplicate table, sorting the unique values and mapping every element back. The 300k high-cardinality case from #124 is about 13% faster than 0.0.21 and about 20% faster than the previous implementation (#124).
 
+- Fix torn reads in `shareData()`/`getData()`: the length segment now carries a commit token (odd while writing, even when complete, published last). A `getData()` racing a re-share of the same name fails with an error instead of returning a mixture of two payloads.
+
+- Remove shared mutable state from `psort()`/`charToFact()`: the lookup table size is now passed explicitly and probing is bounded, so a lookup miss errors instead of looping forever. Also merges the ascending/descending radix sorts into one.
+
+- Speed up `countOccur()` on factors and logicals by counting by code in O(levels) memory (several times faster there; invalid codes fold into the NA slot as before).
+
+- Use the bounded selection heap in `topn()` for all numeric sizes (the radix fallback for large `n` and replacement-heavy inputs is unchanged), replacing four copied scan implementations. `topn()` on empty input now returns `integer(0)` instead of warning then erroring, and `n` of length ≠ 1 errors clearly.
+
+- Generate the duplicated per-type loops in `nswitch()` and `fpos()` from single loop bodies, and remove dead commented-out code in `pprod()`/`psort()`. No behaviour change.
+
+- Tests/CI: regression tests for the above; macOS CI installs libomp so the OpenMP determinism tests run there too.
+
+
 ### Notes
 
 - Keep `.git` out of source tarballs and remove the macOS `a.out.dSYM` probe file during configuration.

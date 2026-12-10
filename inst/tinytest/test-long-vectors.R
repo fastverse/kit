@@ -103,6 +103,14 @@ vlong <- seq_len(nlong)
 expect_identical(topn(vlong, 5L, decreasing = FALSE, hasna = FALSE),
                  as.numeric(1:5), info = "longv-0001.100")
 rm(vlong)
+# --- audit: cheap ALTREP topn on >INT_MAX inputs (no allocation, always on) ---
+n <- 2^31 + 1000000
+v <- seq_len(n)
+r <- topn(v, 5L, decreasing = FALSE, hasna = FALSE)
+expect_identical(typeof(r), "double", info = "longv-audit-001")
+expect_identical(as.integer(r), 1:5, info = "longv-audit-002")
+expect_identical(topn(v, 1L, decreasing = TRUE, hasna = TRUE)[[1L]], n, info = "longv-audit-003")
+rm(v, r, n)
 
 # --- opt-in: >INT_MAX round trips ---
 if (!identical(Sys.getenv("KIT_TEST_LONG_VECTOR"), "true")) {

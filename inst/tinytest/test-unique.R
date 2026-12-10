@@ -772,3 +772,17 @@ local({
   expect_identical(uniqLen(data.frame(a = c(0, -0), b = c("x", "x"))), 1L,
                    info = "uniqLen-0107.dbl-equal-mixed-df")
 })
+
+# --- audit: malformed data frames must error, not crash or return garbage ---
+bad_df_same <- structure(list(1:3, 4:5), class = "data.frame",
+                         row.names = c(NA, -3L), names = c("x", "y"))
+bad_df_mixed <- structure(list(1:3, c("a", "b")), class = "data.frame",
+                          row.names = c(NA, -3L), names = c("x", "y"))
+pat_len <- "has length"
+expect_error(funique(bad_df_same), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-001")
+expect_error(funique(bad_df_mixed), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-002")
+expect_error(fduplicated(bad_df_mixed), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-003")
+expect_error(uniqLen(bad_df_same), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-004")
+expect_error(uniqLen(bad_df_mixed), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-005")
+expect_error(countOccur(bad_df_mixed), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-006")
+expect_error(funique(data.frame(x = I(matrix(1:6, 3, 2)))), pattern = "matrix columns are not supported", fixed = TRUE, info = "audit-malformed-df-007")

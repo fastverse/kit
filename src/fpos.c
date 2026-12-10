@@ -18,6 +18,46 @@
 
 #include "kit.h"
 
+/* One search loop per element type; CMP is the inequality test on ph/pn. */
+#define FPOS_VEC_CASE(TAG, CASE, TYPE, PHEXPR, PNEXPR, CMP) \
+  case CASE: { \
+    const TYPE *restrict ph = PHEXPR; \
+    const TYPE *restrict pn = PNEXPR; \
+    for (int i = 0; i < lim_x; ++i) { \
+      if (i < ti) { continue; } \
+      for (int j = 0; j < k; ++j) { if (CMP) goto lbl##TAG; } \
+      prow[x++] = i + 1; \
+      if (pall) { break; } \
+      if (poverlap) { ti = i + k; } \
+      lbl##TAG:; \
+    } \
+  } break;
+
+#define FPOS_MAT_CASE(TAG, CASE, TYPE, PHEXPR, PNEXPR, CMP) \
+  case CASE: { \
+    const TYPE *restrict ph = PHEXPR; \
+    const TYPE *restrict pn = PNEXPR; \
+    for (i = 0; i < lim_y; ++i) { \
+      for (j = 0; j < lim_x; ++j) { \
+        id = 1; \
+        if (i < ti && j < tj) { continue; } \
+        for (p = 0; p < l; ++p) { \
+          pos_h = (i+p) * n  + j; \
+          pos_n = p * k; \
+          for (q = 0; q < k; ++q) { if (CMP) { id = 0; break; } } \
+          if (!id) { break; } \
+        } \
+        if (id) { \
+          prow[x] = j + 1; \
+          pcol[x++] = i + 1; \
+          if (pall) { goto label; } \
+          if (poverlap) { ti = i + l; tj = j + k; } \
+        } \
+      } \
+    } \
+  } break;
+
+
 static bool fpos_has_more_than_2_dims(SEXP x) {
   SEXP dim = getAttrib(x, R_DimSymbol);
   return dim != R_NilValue && XLENGTH(dim) > 2;
@@ -109,185 +149,11 @@ SEXP fposMatR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   int *restrict pcol = INTEGER(col);
   int *restrict prow = INTEGER(row);
   switch(thsk) {
-  case LGLSXP: {
-    const int *restrict int_h = LOGICAL(hsk);
-    const int *restrict int_n = LOGICAL(ndle);
-    for (i = 0; i < lim_y; ++i) {
-      for (j = 0; j < lim_x; ++j) {
-        id = 1;
-        if (i < ti && j < tj) {
-          continue;
-        }
-        for (p = 0; p < l; ++p) {
-          pos_h = (i+p) * n  + j;
-          pos_n = p * k;
-          for (q = 0; q < k; ++q) {
-            if (int_h[pos_h + q] != int_n[pos_n + q]) {
-              id = 0;
-              break;
-            }
-          }
-          if (!id) {
-            break;
-          }
-        }
-        if (id) {
-          prow[x] = j + 1;
-          pcol[x++] = i + 1;
-          if (pall) {
-            goto label;
-          }
-          if (poverlap) {
-            ti = i + l;
-            tj = j + k;
-          }
-        }
-      }
-    }
-  } break;
-  case INTSXP: {
-    const int *restrict int_h = INTEGER(hsk);
-    const int *restrict int_n = INTEGER(ndle);
-    for (i = 0; i < lim_y; ++i) {
-      for (j = 0; j < lim_x; ++j) {
-        id = 1;
-        if (i < ti && j < tj) {
-          continue;
-        }
-        for (p = 0; p < l; ++p) {
-          pos_h = (i+p) * n  + j;
-          pos_n = p * k;
-          for (q = 0; q < k; ++q) {
-            if (int_h[pos_h + q] != int_n[pos_n + q]) {
-              id = 0;
-              break;
-            }
-          }
-          if (!id) {
-            break;
-          }
-        }
-        if (id) {
-          prow[x] = j + 1;
-          pcol[x++] = i + 1;
-          if (pall) {
-            goto label;
-          }
-          if (poverlap) {
-            ti = i + l;
-            tj = j + k;
-          }
-        }
-      }
-    }
-  } break;
-  case REALSXP: {
-    const double *restrict dbl_h = REAL(hsk);
-    const double *restrict dbl_n = REAL(ndle);
-    for (i = 0; i < lim_y; ++i) {
-      for (j = 0; j < lim_x; ++j) {
-        id = 1;
-        if (i < ti && j < tj) {
-          continue;
-        }
-        for (p = 0; p < l; ++p)
-        {
-          pos_h = (i+p) * n  + j;
-          pos_n = p * k;
-          for (q = 0; q < k; ++q) {
-            if (!REQUAL(dbl_h[pos_h + q], dbl_n[pos_n + q])) {
-              id = 0;
-              break;
-            }
-          }
-          if (!id) {
-            break;
-          }
-        }
-        if (id) {
-          prow[x] = j + 1;
-          pcol[x++] = i + 1;
-          if (pall) {
-            goto label;
-          }
-          if (poverlap) {
-            ti = i + l;
-            tj = j + k;
-          }
-        }
-      }
-    }
-  } break;
-  case CPLXSXP: {
-    const Rcomplex *restrict cpl_h = COMPLEX(hsk);
-    const Rcomplex *restrict cpl_n = COMPLEX(ndle);
-    for (i = 0; i < lim_y; ++i) {
-      for (j = 0; j < lim_x; ++j) {
-        id = 1;
-        if (i < ti && j < tj) {
-          continue;
-        }
-        for (p = 0; p < l; ++p) {
-          pos_h = (i+p) * n  + j;
-          pos_n = p * k;
-          for (q = 0; q < k; ++q) {
-            if (!CEQUAL(cpl_h[pos_h + q], cpl_n[pos_n + q])) {
-              id = 0;
-              break;
-            }
-          }
-          if (!id) {
-            break;
-          }
-        }
-        if (id) {
-          prow[x] = j + 1;
-          pcol[x++] = i + 1;
-          if (pall) {
-            goto label;
-          }
-          if (poverlap) {
-            ti = i + l;
-            tj = j + k;
-          }
-        }
-      }
-    }
-  } break;
-  case STRSXP: {
-    for (i = 0; i < lim_y; ++i) {
-    for (j = 0; j < lim_x; ++j) {
-      id = 1;
-      if (i < ti && j < tj) {
-        continue;
-      }
-      for (p = 0; p < l; ++p) {
-        pos_h = (i+p) * n  + j;
-        pos_n = p * k;
-        for (q = 0; q < k; ++q) {
-          if (RCHAR(hsk, pos_h + q) != RCHAR(ndle, pos_n + q)) {
-            id = 0;
-            break;
-          }
-        }
-        if (!id) {
-          break;
-        }
-      }
-      if (id) {
-        prow[x] = j + 1;
-        pcol[x++] = i + 1;
-        if (pall) {
-          goto label;
-        }
-        if (poverlap) {
-          ti = i + l;
-          tj = j + k;
-        }
-      }
-    }
-  }
-  } break;
+  FPOS_MAT_CASE(lgl, LGLSXP, int, LOGICAL(hsk), LOGICAL(ndle), ph[pos_h + q] != pn[pos_n + q])
+  FPOS_MAT_CASE(int, INTSXP, int, INTEGER(hsk), INTEGER(ndle), ph[pos_h + q] != pn[pos_n + q])
+  FPOS_MAT_CASE(dbl, REALSXP, double, REAL(hsk), REAL(ndle), !REQUAL(ph[pos_h + q], pn[pos_n + q]))
+  FPOS_MAT_CASE(cplx, CPLXSXP, Rcomplex, COMPLEX(hsk), COMPLEX(ndle), !CEQUAL(ph[pos_h + q], pn[pos_n + q]))
+  FPOS_MAT_CASE(str, STRSXP, SEXP, STRING_PTR_RO(hsk), STRING_PTR_RO(ndle), ph[pos_h + q] != pn[pos_n + q])
   }
   label:;
   if (x == 0) {
@@ -348,114 +214,11 @@ SEXP fposVectR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   SEXP row = PROTECT(allocVector(INTSXP, outcap)); nprotect++;
   int *restrict prow = INTEGER(row);
   switch(thsk) {
-  case LGLSXP: {
-    const int *restrict int_h = LOGICAL(hsk);
-    const int *restrict int_n = LOGICAL(ndle);
-    for (int i = 0; i < lim_x; ++i) {
-      if (i < ti) {
-        continue;
-      }
-      for (int j = 0; j < k; ++j) {
-        if (int_h[i+j] != int_n[j]) {
-          goto lbl;
-        }
-      }
-      prow[x++] = i + 1;
-      if (pall) {
-        break;
-      }
-      if (poverlap) {
-        ti = i + k;
-      }
-      lbl:;
-    }
-  } break;
-  case INTSXP: {
-    const int *restrict int_h = INTEGER(hsk);
-    const int *restrict int_n = INTEGER(ndle);
-    for (int i = 0; i < lim_x; ++i) {
-      if (i < ti) {
-        continue;
-      }
-      for (int j = 0; j < k; ++j) {
-        if (int_h[i+j] != int_n[j]) {
-          goto lbi;
-        }
-      }
-      prow[x++] = i + 1;
-      if (pall) {
-        break;
-      }
-      if (poverlap) {
-        ti = i + k;
-      }
-      lbi:;
-    }
-  } break;
-  case REALSXP: {
-    const double *restrict dbl_h = REAL(hsk);
-    const double *restrict dbl_n = REAL(ndle);
-    for (int i = 0; i < lim_x; ++i) {
-      if (i < ti) {
-        continue;
-      }
-      for (int j = 0; j < k; ++j) {
-        if (!REQUAL(dbl_h[i+j], dbl_n[j])) {
-          goto lbr;
-        }
-      }
-      prow[x++] = i + 1;
-      if (pall) {
-        break;
-      }
-      if (poverlap) {
-        ti = i + k;
-      }
-      lbr:;
-    }
-  } break;
-  case CPLXSXP: {
-    const Rcomplex *restrict cpl_h = COMPLEX(hsk);
-    const Rcomplex *restrict cpl_n = COMPLEX(ndle);
-    for (int i = 0; i < lim_x; ++i) {
-      if (i < ti) {
-        continue;
-      }
-      for (int j = 0; j < k; ++j) {
-        if (!CEQUAL(cpl_h[i+j], cpl_n[j])) {
-          goto lbc;
-        }
-      }
-      prow[x++] = i + 1;
-      if (pall) {
-        break;
-      }
-      if (poverlap) {
-        ti = i + k;
-      }
-      lbc:;
-    }
-  } break;
-  case STRSXP: {
-    for (int i = 0; i < lim_x; ++i) {
-      if (i < ti) {
-        continue;
-      }
-      for (int j = 0; j < k; ++j) {
-        if (RCHAR(hsk, i+j) != RCHAR(ndle, j)) {
-          goto lbs;
-        }
-      }
-      prow[x++] = i + 1;
-      if (pall) {
-        break;
-      }
-      if (poverlap) {
-        ti = i + k;
-      }
-      lbs:;
-    }
-  } break;
+  FPOS_VEC_CASE(lgl, LGLSXP, int, LOGICAL(hsk), LOGICAL(ndle), ph[i+j] != pn[j])
+  FPOS_VEC_CASE(int, INTSXP, int, INTEGER(hsk), INTEGER(ndle), ph[i+j] != pn[j])
+  FPOS_VEC_CASE(dbl, REALSXP, double, REAL(hsk), REAL(ndle), !REQUAL(ph[i+j], pn[j]))
+  FPOS_VEC_CASE(cplx, CPLXSXP, Rcomplex, COMPLEX(hsk), COMPLEX(ndle), !CEQUAL(ph[i+j], pn[j]))
+  FPOS_VEC_CASE(str, STRSXP, SEXP, STRING_PTR_RO(hsk), STRING_PTR_RO(ndle), ph[i+j] != pn[j])
   }
   if (x == 0) {
     UNPROTECT(nprotect);

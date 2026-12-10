@@ -567,6 +567,53 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
   }
   const R_xlen_t n = xlength(x);
   const SEXPTYPE tx = UTYPEOF(x);
+  if (isFactor(x) || tx == LGLSXP) {
+    /* Counting by code: O(levels) memory instead of a 2n hash table plus two
+       n-length arrays, same first-occurrence order as the generic path.
+       Invalid factor/logical codes collapse into the NA slot, like funique(). */
+    if (n >= 1073741824) {
+      error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
+    }
+    const bool isfact = isFactor(x);
+    const R_xlen_t nlev = isfact ? XLENGTH(getAttrib(x, R_LevelsSymbol)) : 0;
+    const R_xlen_t nslot = isfact ? nlev + 1 : 3;
+    int *restrict cnt = (int*) R_Calloc(nslot, int);
+    int *restrict order = (int*) R_Calloc(nslot, int);
+    const int *restrict px = INTEGER(x);
+    R_xlen_t distinct = 0;
+    for (R_xlen_t i = 0; i < n; ++i) {
+      const int cs = isfact ? (((unsigned) px[i] > (unsigned) nlev) ? 0 : px[i])
+                            : kit_lgl_slot(px[i]);
+      if (cnt[cs] == 0) order[distinct++] = cs;
+      cnt[cs]++;
+    }
+    SEXP ans_f = PROTECT(allocVector(VECSXP, 2));
+    SEXP var = PROTECT(allocVector(tx, distinct));
+    SEXP cnts = PROTECT(allocVector(INTSXP, distinct));
+    int *restrict pvar = INTEGER(var);
+    int *restrict pcnts = INTEGER(cnts);
+    for (R_xlen_t d = 0; d < distinct; ++d) {
+      const int cs = order[d];
+      pcnts[d] = cnt[cs];
+      pvar[d] = isfact ? (cs == 0 ? NA_INTEGER : cs) : (cs == 2 ? NA_LOGICAL : cs);
+    }
+    SET_VECTOR_ELT(ans_f, 0, var);
+    SET_VECTOR_ELT(ans_f, 1, cnts);
+    R_Free(cnt);
+    R_Free(order);
+    copyMostAttrib(x, var);
+    classgets(ans_f, STR_DF);
+    SEXP nam = PROTECT(allocVector(STRSXP, 2));
+    SET_STRING_ELT(nam, 0, mkChar("Variable"));
+    SET_STRING_ELT(nam, 1, mkChar("Count"));
+    namesgets(ans_f, nam);
+    SEXP rownam = PROTECT(allocVector(INTSXP, 2));
+    INTEGER(rownam)[0] = NA_INTEGER;
+    INTEGER(rownam)[1] = -(int)distinct;
+    setAttrib(ans_f, R_RowNamesSymbol, rownam);
+    UNPROTECT(5);
+    return ans_f;
+  }
   int K;
   size_t M;
   if (tx == INTSXP || tx == STRSXP || tx == REALSXP || tx == CPLXSXP ) {

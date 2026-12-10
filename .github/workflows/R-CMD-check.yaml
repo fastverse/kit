@@ -49,6 +49,15 @@ jobs:
       # PPM serves a zstd-compressed .tgz that pak cannot extract and CRAN
       # mirrors 404. Pre-install from source so pak skips the binary.
       # Revert once upstream publishes a readable macOS binary.
+      - name: Install OpenMP on macOS
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          brew install libomp
+          mkdir -p ~/.R
+          printf 'CFLAGS += -I%s/include -L%s/lib\nLDFLAGS += -L%s/lib\n' "$(brew --prefix libomp)" "$(brew --prefix libomp)" "$(brew --prefix libomp)" >> ~/.R/Makevars
+        shell: bash
+
       - name: Install knitr from source on macOS
         if: runner.os == 'macOS'
         run: |

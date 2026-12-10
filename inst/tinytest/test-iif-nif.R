@@ -743,3 +743,16 @@ expect_error(nif(), pattern = "at least one value/output pair",
 expect_error(nif(default = 1), pattern = "at least one value/output pair",
              fixed = TRUE, info = "nif-0130.empty-default")
 
+
+# --- audit: nif() must evaluate the first pair exactly once ---
+audit_env <- new.env()
+audit_env$n <- 0L
+audit_cond <- function() { audit_env$n <- audit_env$n + 1L; TRUE }
+audit_out <- function() { audit_env$n <- audit_env$n + 10L; 1L }
+expect_identical(nif(audit_cond(), audit_out(), FALSE, 2L, default = 0L), 1L, info = "audit-nif-once-001")
+expect_identical(audit_env$n, 11L, info = "audit-nif-once-002")
+# first-pair type/length must come from that single evaluation
+audit_env$k <- 0L
+audit_flip <- function() { audit_env$k <- audit_env$k + 1L; if (audit_env$k == 1L) 1L else "x" }
+expect_identical(nif(TRUE, audit_flip(), default = 0L), 1L, info = "audit-nif-once-003")
+expect_identical(audit_env$k, 1L, info = "audit-nif-once-004")

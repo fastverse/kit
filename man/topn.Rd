@@ -27,13 +27,13 @@ topn(vec, n=6L, decreasing=TRUE, hasna=TRUE, index=TRUE)
   \code{FALSE}, return values.}
 }
 \details{
-  For small \code{n}, \code{topn()} uses memory proportional to \code{n}.
-  It falls back to \code{base::order()} when \code{n > 1500} and
-  \code{hasna = TRUE}, or when \code{n > 2000} and \code{hasna = FALSE}.
-  It also falls back when the selection scan has to rescan too often, for
-  example when \code{vec} is already sorted in the opposite direction. The
-  fallback allocates a full-length index: about 4 bytes per element. This can
-  use much more memory than the fast path.
+  For small \code{n}, \code{topn()} uses memory proportional to \code{n}:
+  selection keeps a bounded heap of the \code{n} best elements. It falls
+  back to \code{base::order()} when \code{n > 1500} and \code{hasna = TRUE},
+  or when \code{n > 2000} and \code{hasna = FALSE}, and also when the heap
+  has to replace too often, for example when \code{vec} is already sorted
+  in the opposite direction. The fallback allocates a full-length index:
+  about 4 bytes per element. This can use much more memory than the fast path.
 
   For inputs longer than \code{.Machine$integer.max}, \code{topn()} keeps a
   heap of at most \code{n} entries instead, so memory stays proportional to
