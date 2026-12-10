@@ -235,3 +235,20 @@ f1 = factor(c("a","b","c",NA), c("a","b","c",NA))
 
   expect_identical(panyNA(x), c(FALSE, FALSE, TRUE, FALSE), info="panyNA-0027.005")
 
+
+# --- audit: countOccur factor/logical code-counting path ---
+expect_identical(
+  countOccur(factor(c("b", "a", "b", NA, "a"), levels = c("a", "b", "c"))),
+  data.frame(Variable = factor(c("b", "a", NA), levels = c("a", "b", "c")),
+             Count = c(2L, 2L, 1L)),
+  info = "audit-countOccur-factor-001")
+expect_identical(
+  countOccur(c(TRUE, FALSE, TRUE, NA, FALSE)),
+  data.frame(Variable = c(TRUE, FALSE, NA), Count = c(2L, 2L, 1L)),
+  info = "audit-countOccur-logical-001")
+expect_identical(
+  countOccur(logical(0)),
+  data.frame(Variable = logical(0), Count = integer(0)),
+  info = "audit-countOccur-logical-empty-001")
+expect_identical(nrow(countOccur(factor(character(0), levels = "a"))), 0L,
+                 info = "audit-countOccur-factor-empty-001")

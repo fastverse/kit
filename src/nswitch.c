@@ -18,6 +18,39 @@
 
 #include "kit.h"
 
+/* One pair loop for every output/input type combination. PAR is
+   OMP_PARALLEL_FOR(nth) for atomic inputs (SET_*_ELT outputs and list inputs
+   stay serial). Later pairs overwrite earlier ones, exactly as before. */
+#define NS_PAIR_LOOP(OTYPE, CASE, TYPE, PXEXPR, PVEXPR, MATCH, PAR) \
+  case CASE: { \
+    const TYPE *restrict px = PXEXPR; \
+    for (ssize_t i = 0; i < n; ++i) { \
+      const OTYPE *restrict pto = (const OTYPE *) DATAPTR_RO(PTR_ETL(args, 2*i+1)); \
+      const TYPE *restrict pvalues = PVEXPR; \
+      PAR \
+      for (ssize_t j = 0; j < len_x; ++j) { \
+        if (MATCH) { pans[j] = pto[j & amask[i]]; } \
+      } \
+    } \
+  } break;
+
+#define NS_SERIAL_PAIR(SETFN, CASE, TYPE, PXEXPR, PVEXPR, MATCH) \
+  case CASE: { \
+    const TYPE *restrict px = PXEXPR; \
+    for (ssize_t i = 0; i < n; ++i) { \
+      const SEXP *restrict pto = SEXPPTR_RO(PTR_ETL(args, 2*i+1)); \
+      const TYPE *restrict pvalues = PVEXPR; \
+      for (ssize_t j = 0; j < len_x; ++j) { \
+        if (MATCH) { SETFN(ans, j, pto[j & amask[i]]); } \
+      } \
+    } \
+  } break;
+
+#define NS_PX(TYPE) ((const TYPE *) DATAPTR_RO(x))
+#define NS_PV(TYPE) ((const TYPE *) DATAPTR_RO(PTR_ETL(args, 2*i)))
+#define NS_PAR OMP_PARALLEL_FOR(nth)
+
+
 SEXP nswitchR(SEXP x, SEXP na, SEXP nthreads, SEXP chkenc, SEXP args) {
   if (!IS_BOOL(chkenc)) {
     error("Argument 'checkEnc' must be TRUE or FALSE and length 1.");
@@ -182,549 +215,115 @@ SEXP nswitchR(SEXP x, SEXP na, SEXP nthreads, SEXP chkenc, SEXP args) {
     return ans;
   }
   switch(type0) {
-  /*
-   *  This part is for LOGICAL
-   */
   case LGLSXP:{
-    int *restrict pans = LOGICAL(ans);
-    const int *restrict pna = nonna ? LOGICAL(na) : NULL; 
+    int *restrict pans = (int *) DATAPTR_RO(ans);
+    const int *restrict pna = nonna ? (const int *) DATAPTR_RO(na) : NULL;
     ssize_t namask = len_na>1 ? SSIZE_MAX : 0;
     OMP_PARALLEL_FOR(nth)
     for (ssize_t j=0; j<len_x; ++j) {
       pans[j]= nonna ? pna[j & namask] : NA_LOGICAL;
     }
     switch(type_x) {
-    case LGLSXP: {
-      const int *restrict px = LOGICAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = LOGICAL(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = LOGICAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int *restrict px = INTEGER(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = LOGICAL(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = INTEGER(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double *restrict px = REAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = LOGICAL(PTR_ETL(args, 2*i+1));
-        const double *restrict pvalues = REAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex *restrict px = COMPLEX(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = LOGICAL(PTR_ETL(args, 2*i+1));
-        const Rcomplex *restrict pvalues = COMPLEX(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (EQUAL_CPLX(px[j], pvalues[0])) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP *restrict px = STRING_PTR_RO(utfcon ? xans : x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = LOGICAL(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP *restrict px = SEXPPTR_RO(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = LOGICAL(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = SEXPPTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (R_compute_identical(px[j],pvalues[0],0)) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }    
-    } break;
+    NS_PAIR_LOOP(int, LGLSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, INTSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, REALSXP, double, NS_PX(double), NS_PV(double), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, CPLXSXP, Rcomplex, NS_PX(Rcomplex), NS_PV(Rcomplex), EQUAL_CPLX(px[j], pvalues[0]), NS_PAR)
+    NS_PAIR_LOOP(int, STRSXP, SEXP, STRING_PTR_RO(utfcon ? xans : x), (utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i))), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, VECSXP, SEXP, SEXPPTR_RO(x), SEXPPTR_RO(PTR_ETL(args, 2*i)), R_compute_identical(px[j],pvalues[0],0), )
     default:
       error("Type %s is not supported for argument 'x'.", type2char(type_x));
     }
   } break;
-    /*
-     *  This part is for INTEGER
-     */
   case INTSXP:{
-    int *restrict pans = INTEGER(ans);
-    const int *restrict pna = nonna ? INTEGER(na) : NULL; 
+    int *restrict pans = (int *) DATAPTR_RO(ans);
+    const int *restrict pna = nonna ? (const int *) DATAPTR_RO(na) : NULL;
     ssize_t namask = len_na>1 ? SSIZE_MAX : 0;
     OMP_PARALLEL_FOR(nth)
     for (ssize_t j=0; j<len_x; ++j) {
       pans[j]= nonna ? pna[j & namask] : NA_INTEGER;
     }
     switch(type_x) {
-    case LGLSXP: {
-      const int *restrict px = LOGICAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = INTEGER(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = LOGICAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int *restrict px = INTEGER(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = INTEGER(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = INTEGER(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double *restrict px = REAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = INTEGER(PTR_ETL(args, 2*i+1));
-        const double *restrict pvalues = REAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex *restrict px = COMPLEX(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = INTEGER(PTR_ETL(args, 2*i+1));
-        const Rcomplex *restrict pvalues = COMPLEX(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (EQUAL_CPLX(px[j], pvalues[0])) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP *restrict px = STRING_PTR_RO(utfcon ? xans : x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = INTEGER(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP *restrict px = SEXPPTR_RO(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const int *restrict pto = INTEGER(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = SEXPPTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (R_compute_identical(px[j],pvalues[0],0)) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
+    NS_PAIR_LOOP(int, LGLSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, INTSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, REALSXP, double, NS_PX(double), NS_PV(double), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, CPLXSXP, Rcomplex, NS_PX(Rcomplex), NS_PV(Rcomplex), EQUAL_CPLX(px[j], pvalues[0]), NS_PAR)
+    NS_PAIR_LOOP(int, STRSXP, SEXP, STRING_PTR_RO(utfcon ? xans : x), (utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i))), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(int, VECSXP, SEXP, SEXPPTR_RO(x), SEXPPTR_RO(PTR_ETL(args, 2*i)), R_compute_identical(px[j],pvalues[0],0), )
     default:
       error("Type %s is not supported for argument 'x'.", type2char(type_x));
     }
   } break;
-    /*
-     *  This part is for REAL
-     */
   case REALSXP:{
-    double *restrict pans = REAL(ans);
-    const double *restrict pna = nonna ? REAL(na) : NULL; 
+    double *restrict pans = (double *) DATAPTR_RO(ans);
+    const double *restrict pna = nonna ? (const double *) DATAPTR_RO(na) : NULL;
     ssize_t namask = len_na>1 ? SSIZE_MAX : 0;
     OMP_PARALLEL_FOR(nth)
     for (ssize_t j=0; j<len_x; ++j) {
       pans[j]= nonna ? pna[j & namask] : NA_REAL;
     }
     switch(type_x) {
-    case LGLSXP: {
-      const int *restrict px = LOGICAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const double *restrict pto = REAL(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = LOGICAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int *restrict px = INTEGER(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const double *restrict pto = REAL(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = INTEGER(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double *restrict px = REAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const double *restrict pto = REAL(PTR_ETL(args, 2*i+1));
-        const double *restrict pvalues = REAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex *restrict px = COMPLEX(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const double *restrict pto = REAL(PTR_ETL(args, 2*i+1));
-        const Rcomplex *restrict pvalues = COMPLEX(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (EQUAL_CPLX(px[j], pvalues[0])) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP *restrict px = STRING_PTR_RO(utfcon ? xans : x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const double *restrict pto = REAL(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP *restrict px = SEXPPTR_RO(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const double *restrict pto = REAL(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = SEXPPTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (R_compute_identical(px[j],pvalues[0],0)) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
+    NS_PAIR_LOOP(double, LGLSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(double, INTSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(double, REALSXP, double, NS_PX(double), NS_PV(double), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(double, CPLXSXP, Rcomplex, NS_PX(Rcomplex), NS_PV(Rcomplex), EQUAL_CPLX(px[j], pvalues[0]), NS_PAR)
+    NS_PAIR_LOOP(double, STRSXP, SEXP, STRING_PTR_RO(utfcon ? xans : x), (utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i))), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(double, VECSXP, SEXP, SEXPPTR_RO(x), SEXPPTR_RO(PTR_ETL(args, 2*i)), R_compute_identical(px[j],pvalues[0],0), )
     default:
       error("Type %s is not supported for argument 'x'.", type2char(type_x));
     }
   } break;
-    /*
-     *  This part is for COMPLEX
-     */
   case CPLXSXP:{
     Rcomplex *restrict pans = COMPLEX(ans);
-    const Rcomplex *restrict pna = nonna ? COMPLEX(na) : NULL; 
+    const Rcomplex *restrict pna = nonna ? COMPLEX(na) : NULL;
     ssize_t namask = len_na>1 ? SSIZE_MAX : 0;
-    Rcomplex NA_CPLX; NA_CPLX.r = NA_REAL; NA_CPLX.i = NA_REAL; // deal with that across all functions
+    Rcomplex NA_CPLX; NA_CPLX.r = NA_REAL; NA_CPLX.i = NA_REAL;
     OMP_PARALLEL_FOR(nth)
     for (ssize_t j=0; j<len_x; ++j) {
       pans[j]= nonna ? pna[j & namask] : NA_CPLX;
     }
     switch(type_x) {
-    case LGLSXP: {
-      const int *restrict px = LOGICAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const Rcomplex *restrict pto = COMPLEX(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = LOGICAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int *restrict px = INTEGER(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const Rcomplex *restrict pto = COMPLEX(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = INTEGER(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double *restrict px = REAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const Rcomplex *restrict pto = COMPLEX(PTR_ETL(args, 2*i+1));
-        const double *restrict pvalues = REAL(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex *restrict px = COMPLEX(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const Rcomplex *restrict pto = COMPLEX(PTR_ETL(args, 2*i+1));
-        const Rcomplex *restrict pvalues = COMPLEX(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (EQUAL_CPLX(px[j],pvalues[0])) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP *restrict px = STRING_PTR_RO(utfcon ? xans : x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const Rcomplex *restrict pto = COMPLEX(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i));
-        OMP_PARALLEL_FOR(nth)
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP *restrict px = SEXPPTR_RO(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const Rcomplex *restrict pto = COMPLEX(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = SEXPPTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (R_compute_identical(px[j],pvalues[0],0)) {
-            pans[j] = pto[j & amask[i]];
-          }
-        }
-      }
-    } break;
+    NS_PAIR_LOOP(Rcomplex, LGLSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(Rcomplex, INTSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(Rcomplex, REALSXP, double, NS_PX(double), NS_PV(double), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(Rcomplex, CPLXSXP, Rcomplex, NS_PX(Rcomplex), NS_PV(Rcomplex), EQUAL_CPLX(px[j], pvalues[0]), NS_PAR)
+    NS_PAIR_LOOP(Rcomplex, STRSXP, SEXP, STRING_PTR_RO(utfcon ? xans : x), (utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i))), px[j] == pvalues[0], NS_PAR)
+    NS_PAIR_LOOP(Rcomplex, VECSXP, SEXP, SEXPPTR_RO(x), SEXPPTR_RO(PTR_ETL(args, 2*i)), R_compute_identical(px[j],pvalues[0],0), )
     default:
       error("Type %s is not supported for argument 'x'.", type2char(type_x));
     }
   } break;
-    /*
-     *  This part is for STRING
-     */
   case STRSXP:{
-    const SEXP *restrict pna = nonna ? STRING_PTR_RO(na) : NULL; 
+    const SEXP *restrict pna = nonna ? SEXPPTR_RO(na) : NULL;
     ssize_t namask = len_na>1 ? SSIZE_MAX : 0;
     for (ssize_t j=0; j<len_x; ++j) {
       SET_STRING_ELT(ans, j, nonna ? pna[j & namask] : NA_STRING);
     }
     switch(type_x) {
-    case LGLSXP: {
-      const int *restrict px = LOGICAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = STRING_PTR_RO(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = LOGICAL(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_STRING_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int *restrict px = INTEGER(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = STRING_PTR_RO(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = INTEGER(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_STRING_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double *restrict px = REAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = STRING_PTR_RO(PTR_ETL(args, 2*i+1));
-        const double *restrict pvalues = REAL(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_STRING_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex *restrict px = COMPLEX(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = STRING_PTR_RO(PTR_ETL(args, 2*i+1));
-        const Rcomplex *restrict pvalues = COMPLEX(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (EQUAL_CPLX(px[j],pvalues[0])) {
-            SET_STRING_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP *restrict px = STRING_PTR_RO(utfcon ? xans : x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = STRING_PTR_RO(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_STRING_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP *restrict px = SEXPPTR_RO(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = STRING_PTR_RO(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = SEXPPTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (R_compute_identical(px[j],pvalues[0],0)) {
-            SET_STRING_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
+    NS_SERIAL_PAIR(SET_STRING_ELT, LGLSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_STRING_ELT, INTSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_STRING_ELT, REALSXP, double, NS_PX(double), NS_PV(double), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_STRING_ELT, CPLXSXP, Rcomplex, NS_PX(Rcomplex), NS_PV(Rcomplex), EQUAL_CPLX(px[j], pvalues[0]))
+    NS_SERIAL_PAIR(SET_STRING_ELT, STRSXP, SEXP, STRING_PTR_RO(utfcon ? xans : x), (utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i))), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_STRING_ELT, VECSXP, SEXP, SEXPPTR_RO(x), SEXPPTR_RO(PTR_ETL(args, 2*i)), R_compute_identical(px[j],pvalues[0],0))
     default:
       error("Type %s is not supported for argument 'x'.", type2char(type_x));
     }
   } break;
-    /*
-     *  This part is for LIST
-     */
   case VECSXP:{
-    const SEXP *restrict pna = nonna ? SEXPPTR_RO(na) : NULL; 
+    const SEXP *restrict pna = nonna ? SEXPPTR_RO(na) : NULL;
     ssize_t namask = len_na>1 ? SSIZE_MAX : 0;
     for (ssize_t j=0; j<len_x; ++j) {
       if (nonna) {
-        SET_VECTOR_ELT(ans, j, pna[j & namask]); 
+        SET_VECTOR_ELT(ans, j, pna[j & namask]);
       }
     }
     switch(type_x) {
-    case LGLSXP: {
-      const int *restrict px = LOGICAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = SEXPPTR_RO(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = LOGICAL(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_VECTOR_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int *restrict px = INTEGER(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = SEXPPTR_RO(PTR_ETL(args, 2*i+1));
-        const int *restrict pvalues = INTEGER(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_VECTOR_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double *restrict px = REAL(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = SEXPPTR_RO(PTR_ETL(args, 2*i+1));
-        const double *restrict pvalues = REAL(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_VECTOR_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex *restrict px = COMPLEX(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = SEXPPTR_RO(PTR_ETL(args, 2*i+1));
-        const Rcomplex *restrict pvalues = COMPLEX(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (EQUAL_CPLX(px[j], pvalues[0])) {
-            SET_VECTOR_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP *restrict px = STRING_PTR_RO(utfcon ? xans : x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = SEXPPTR_RO(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (px[j] == pvalues[0]) {
-            SET_VECTOR_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP *restrict px = SEXPPTR_RO(x);
-      for (ssize_t i = 0; i < n; ++i) {
-        const SEXP *restrict pto = SEXPPTR_RO(PTR_ETL(args, 2*i+1));
-        const SEXP *restrict pvalues = SEXPPTR_RO(PTR_ETL(args, 2*i));
-        for (ssize_t j = 0; j < len_x; ++j) {
-          if (R_compute_identical(px[j],pvalues[0],0)) {
-            SET_VECTOR_ELT(ans, j, pto[j & amask[i]]);
-          }
-        }
-      }
-    } break;
+    NS_SERIAL_PAIR(SET_VECTOR_ELT, LGLSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_VECTOR_ELT, INTSXP, int, NS_PX(int), NS_PV(int), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_VECTOR_ELT, REALSXP, double, NS_PX(double), NS_PV(double), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_VECTOR_ELT, CPLXSXP, Rcomplex, NS_PX(Rcomplex), NS_PV(Rcomplex), EQUAL_CPLX(px[j], pvalues[0]))
+    NS_SERIAL_PAIR(SET_VECTOR_ELT, STRSXP, SEXP, STRING_PTR_RO(utfcon ? xans : x), (utfcon ? STRING_PTR_RO(vans) + i : STRING_PTR_RO(PTR_ETL(args, 2*i))), px[j] == pvalues[0])
+    NS_SERIAL_PAIR(SET_VECTOR_ELT, VECSXP, SEXP, SEXPPTR_RO(x), SEXPPTR_RO(PTR_ETL(args, 2*i)), R_compute_identical(px[j],pvalues[0],0))
     default:
       error("Type %s is not supported for argument 'x'.", type2char(type_x));
     }

@@ -118,3 +118,44 @@ for (i in seq_along(share_payloads)) {
                    info = paste0("share-0074.", sprintf("%03d", i)))
   expect_true(clearData(handle), info = paste0("share-0074.clear.", i))
 }
+
+# --- audit: a racing re-share must never produce a torn payload ---
+# POSIX only (fork); every successful read must be one whole payload or the
+# read fails cleanly. Errors are expected while the writer is mid-write.
+if (.Platform$OS.type != "windows" && exists("mcfork", envir = asNamespace("parallel"))) {
+  mcfork <- getFromNamespace("mcfork", "parallel")
+  race_name <- paste0("/kit-race-", Sys.getpid())
+  probe <- tryCatch(shareData(1L, race_name), error = function(err) NULL)
+  if (!is.null(probe)) {
+    invisible(getData(race_name))
+    invisible(clearData(probe))
+    done_file <- tempfile(pattern = "kit-race-done-")
+    payload_a <- as.raw(rep(0L, 1000000L))
+    payload_b <- as.raw(rep(255L, 1000000L))
+    child <- mcfork()
+    if (inherits(child, "masterProcess")) {
+      h <- NULL
+      for (i in 1:200) {
+        h <- tryCatch(shareData(if (i %% 2L) payload_b else payload_a, race_name),
+                      error = function(err) NULL)
+        if (is.null(h)) break
+      }
+      writeLines("done", done_file)
+      parallel::mcexit(0L)
+    }
+    torn <- 0L
+    reads <- 0L
+    t0 <- Sys.time()
+    while (!file.exists(done_file) && reads < 5000L &&
+           difftime(Sys.time(), t0, units = "secs") < 60) {
+      v <- tryCatch(getData(race_name), error = function(err) NULL)
+      if (!is.null(v)) {
+        reads <- reads + 1L
+        if (!all(v == as.raw(0L)) && !all(v == as.raw(255L))) torn <- torn + 1L
+      }
+    }
+    invisible(parallel::mccollect(child))
+    expect_identical(torn, 0L, info = "share-audit-race-001 torn reads")
+    unlink(done_file)
+  }
+}

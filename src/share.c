@@ -26,6 +26,7 @@ struct OBJECT {
   HANDLE hMapLength;
   LPCTSTR lpMapAddress;
   LPCTSTR lpMapLength;
+  uint64_t token;
 #else
   int fd_addr;
   int fd_length;
@@ -77,19 +78,35 @@ static int openMap(const char *name, bool *created) {
 }
 #endif
 
-#ifndef WIN32
 #define TOKEN_OFFSET (sizeof(size_t))
 
 static uint64_t mapping_token_counter = 0;
 
 static uint64_t createMappingToken(void *address) {
   uint64_t token = (uint64_t) (uintptr_t) address;
+#ifdef WIN32
+  token ^= (uint64_t) GetCurrentProcessId() << 32;
+#else
   token ^= (uint64_t) getpid() << 32;
+#endif
   token ^= ++mapping_token_counter;
   token ^= (uint64_t) time(NULL);
   return token == 0 ? 1 : token;
 }
 
+/* Seqlock-style commit: odd token while the payload is being written, the
+   even commit token only once length and data are fully in place. Readers
+   check the token before and after copying and fail instead of returning a
+   torn mix of two payloads when a re-share races the read. */
+static uint64_t mappingCommitToken(uint64_t gen) {
+  const uint64_t token = gen & ~1ULL;
+  return token ? token : 2;
+}
+static uint64_t mappingWritingToken(uint64_t gen) {
+  return mappingCommitToken(gen) | 1ULL;
+}
+
+#ifndef WIN32
 static bool mappingTokenMatches(const char *name, uint64_t token) {
   if (name == NULL) return false;
   const int fd = shm_open(name, O_RDONLY, S_IRUSR | S_IWUSR);
@@ -340,6 +357,7 @@ SEXP createMappingObjectR (SEXP MapObjectName, SEXP MapLengthName, SEXP DataObje
   foo->hMapLength = NULL;
   foo->lpMapAddress = NULL;
   foo->lpMapLength = NULL;
+  foo->token = 0;
 #else
   foo->fd_addr = -1;
   foo->fd_length = -1;
@@ -374,8 +392,13 @@ SEXP createMappingObjectR (SEXP MapObjectName, SEXP MapLengthName, SEXP DataObje
     mapping_error(ext, foo, false, false, "* Map view file...ERROR");
   }
   if (verbose) Rprintf("* Map view file...OK\n");
-  CopyMemory((LPVOID) foo->lpMapAddress, RAW(DataObject), BUF_SIZE);
-  CopyMemory((LPVOID) foo->lpMapLength, &len, sizeof(size_t));
+  { const uint64_t gen = createMappingToken(foo);
+    const uint64_t writing = mappingWritingToken(gen);
+    foo->token = mappingCommitToken(gen);
+    CopyMemory((LPVOID) ((const char *) foo->lpMapLength + TOKEN_OFFSET), &writing, sizeof(uint64_t));
+    CopyMemory((LPVOID) foo->lpMapAddress, RAW(DataObject), BUF_SIZE);
+    CopyMemory((LPVOID) foo->lpMapLength, &len, sizeof(size_t));
+    CopyMemory((LPVOID) ((const char *) foo->lpMapLength + TOKEN_OFFSET), &foo->token, sizeof(uint64_t)); }
 #else
   const char *pMN = CHAR(STRING_PTR_RO(MapObjectName)[0]);
   const char *pML = CHAR(STRING_PTR_RO(MapLengthName)[0]);
@@ -434,11 +457,6 @@ SEXP createMappingObjectR (SEXP MapObjectName, SEXP MapLengthName, SEXP DataObje
     mapping_error(ext, foo, created_addr, created_length, "* Map view file...ERROR");
   }
   if (verbose) Rprintf("* Map view file...OK\n");
-  /* Always publish a fresh token, including when an existing mapping is
-     reused: the previous owner must not unlink the newer object. */
-  foo->token = createMappingToken(foo);
-  memcpy((char *) foo->length + TOKEN_OFFSET, &foo->token, sizeof(foo->token));
-  foo->have_token = true;
   int close_addr = close(foo->fd_addr);
   foo->fd_addr = -1;
   int close_length = close(foo->fd_length);
@@ -446,8 +464,19 @@ SEXP createMappingObjectR (SEXP MapObjectName, SEXP MapLengthName, SEXP DataObje
   if (close_addr == -1 || close_length == -1) {
     mapping_error(ext, foo, created_addr, created_length, "* Closing file descriptors...ERROR");
   }
-  memcpy(foo->addr, RAW(DataObject), BUF_SIZE);
-  memcpy(foo->length, &len, sizeof(size_t));
+  /* Always publish a fresh token, including when an existing mapping is
+     reused: the previous owner must not unlink the newer object. The odd
+     writing token goes first and the even commit token only after the
+     payload and length are in place, so racing readers can detect a
+     re-share instead of copying a torn mix. */
+  { const uint64_t gen = createMappingToken(foo);
+    const uint64_t writing = mappingWritingToken(gen);
+    foo->token = mappingCommitToken(gen);
+    memcpy((char *) foo->length + TOKEN_OFFSET, &writing, sizeof(writing));
+    foo->have_token = true;
+    memcpy(foo->addr, RAW(DataObject), BUF_SIZE);
+    memcpy(foo->length, &len, sizeof(size_t));
+    memcpy((char *) foo->length + TOKEN_OFFSET, &foo->token, sizeof(foo->token)); }
 #endif
   if (verbose) Rprintf("* Copy memory...OK\n");
   R_RegisterCFinalizerEx(ext, map_finalizer, TRUE);
@@ -464,6 +493,7 @@ static SEXP readMappingObject(void *data) {
   struct READ_MAPPING *state = (struct READ_MAPPING *) data;
   const char *pMN = state->name_addr;
   const char *pML = state->name_length;
+  uint64_t token_before = 0;
 #ifdef WIN32
   state->hMapFile = OpenFileMapping(FILE_MAP_ALL_ACCESS, FALSE, pMN);
   state->hMapLength = OpenFileMapping(FILE_MAP_ALL_ACCESS, FALSE, pML);
@@ -487,6 +517,10 @@ static SEXP readMappingObject(void *data) {
   if (state->lpMapLength == NULL) {
     Rf_error("* Map view file (length)...ERROR");
   }
+  memcpy(&token_before, (const char *) state->lpMapLength + TOKEN_OFFSET, sizeof(token_before));
+  if (token_before == 0 || (token_before & 1ULL)) {
+    Rf_error("* Shared data is being written or is invalid...ERROR");
+  }
 #else
   struct stat lengthstat;
   if (fstat(state->fd_length, &lengthstat) == -1 || lengthstat.st_size < 256) {
@@ -495,6 +529,10 @@ static SEXP readMappingObject(void *data) {
   state->length = mmap(NULL, 256, PROT_READ, MAP_SHARED, state->fd_length, 0);
   if (state->length == MAP_FAILED) {
     Rf_error("* Map view file (length)...ERROR");
+  }
+  memcpy(&token_before, (const char *) state->length + TOKEN_OFFSET, sizeof(token_before));
+  if (token_before == 0 || (token_before & 1ULL)) {
+    Rf_error("* Shared data is being written or is invalid...ERROR");
   }
 #endif
   if (state->verbose) Rprintf("* Map view file (length)...OK\n");
@@ -534,8 +572,18 @@ static SEXP readMappingObject(void *data) {
   if (state->verbose) Rprintf("* Create RAW Vector...OK\n");
 #ifdef WIN32
   CopyMemory(RAW(state->ans), (Rbyte *) state->lpMapAddress, len*sizeof(Rbyte));
+  { uint64_t token_after;
+    memcpy(&token_after, (const char *) state->lpMapLength + TOKEN_OFFSET, sizeof(token_after));
+    if (token_after != token_before) {
+      Rf_error("* Shared data changed while reading...ERROR");
+    } }
 #else
   memcpy(RAW(state->ans), (Rbyte *) state->addr, len*sizeof(Rbyte));
+  { uint64_t token_after;
+    memcpy(&token_after, (const char *) state->length + TOKEN_OFFSET, sizeof(token_after));
+    if (token_after != token_before) {
+      Rf_error("* Shared data changed while reading...ERROR");
+    } }
 #endif
   if (state->verbose) Rprintf("* Copy map memory...OK\n");
   state->unlink_names = true;

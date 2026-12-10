@@ -620,3 +620,8 @@ local({
   }
   check()
 })
+
+# --- audit: empty input and n validation ---
+expect_identical(topn(numeric(0)), integer(0), info = "audit-topn-empty-001")
+expect_identical(topn(numeric(0), index = FALSE), numeric(0), info = "audit-topn-empty-002")
+expect_error(topn(1:3, n = c(1L, 2L)), pattern = "Argument 'n' must be length 1.", fixed = TRUE, info = "audit-topn-nlen-001")

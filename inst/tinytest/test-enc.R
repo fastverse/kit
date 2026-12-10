@@ -142,3 +142,20 @@ expect_identical(nswitch(character(0), "a", 1L, default = 0L), integer(0), info=
 expect_identical(nswitch(character(0), "a", 1L, default = 0L, checkEnc = TRUE), integer(0), info="enc-044")
 expect_identical(nswitch(character(0), "a", 1L, default = 0L, checkEnc = FALSE), integer(0), info="enc-045")
 expect_identical(nswitch(character(0), "a", "x", default = "d"), character(0), info="enc-046")
+
+# --- audit: mixed-encoding strings are one value for the counting paths ---
+# enc1 (latin1) and enc2 (UTF-8) hold the same text (see top of this file).
+enc_x <- c(enc2, enc1, "apple", enc1)
+expect_identical(funique(enc_x, checkEnc = TRUE), c(enc2, "apple"), info = "audit-enc-funique-001")
+expect_identical(uniqLen(enc_x, checkEnc = TRUE), 2L, info = "audit-enc-uniqLen-001")
+expect_identical(fduplicated(enc_x, checkEnc = TRUE), c(FALSE, TRUE, FALSE, TRUE), info = "audit-enc-fduplicated-001")
+expect_identical(uniqLen(matrix(enc_x, ncol = 2), checkEnc = TRUE), 2L, info = "audit-enc-uniqLen-matrix-001")
+expect_identical(count(enc_x, enc1), 3L, info = "audit-enc-count-001")
+expect_identical(count(enc_x, enc2), 3L, info = "audit-enc-count-002")
+expect_identical(pcount(enc_x, value = enc1), c(1L, 1L, 0L, 1L), info = "audit-enc-pcount-001")
+expect_identical(countOccur(enc_x, checkEnc = TRUE)$Count, c(3L, 1L), info = "audit-enc-countOccur-001")
+expect_identical(levels(charToFact(enc_x, checkEnc = TRUE)), c("apple", enc2), info = "audit-enc-charToFact-001")
+expect_identical(fpos(enc2, enc_x), c(1L, 2L, 4L), info = "audit-enc-fpos-001")
+enc_f <- factor(enc1)
+setlevels(enc_f, enc2, "renamed")
+expect_identical(levels(enc_f), "renamed", info = "audit-enc-setlevels-001")
