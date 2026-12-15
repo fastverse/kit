@@ -359,3 +359,15 @@ a_3d <- array(1:8, dim = c(2L, 2L, 2L))
 expect_error(fpos(1:2, a_3d),
              pattern = "Arrays with more than 2 dimensions are not supported for argument 'haystack'.",
              fixed = TRUE, info="fpos-0004.100")
+
+# --- fpos(all = TRUE): sparse search does not allocate the whole space ------
+local({
+  hu <- matrix(0L, 2000L, 2000L)
+  ne <- matrix(1L, 1L, 1L)
+  gc(reset = TRUE)
+  before <- gc()["Vcells", "max used"]
+  ans <- fpos(ne, hu, all = TRUE)
+  after <- gc()["Vcells", "max used"]
+  expect_null(ans, info = "fpos-sparse-null")
+  expect_true(after - before < 100000, info = "fpos-sparse-no-big-alloc")
+})

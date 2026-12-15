@@ -356,35 +356,27 @@ SEXP cpsortR (SEXP x, SEXP decreasing, SEXP nthread, SEXP nalast, SEXP env, SEXP
         break;
       }
     }
-    int NAidx = -1;
+    int nna = 0;
     for (int i = 0; i < nlen; ++i) {
-      if (pvalSorted[i] == NA_STRING) {
-        NAidx = i;
-        break;
-      }
+      if (pvalSorted[i] == NA_STRING) nna++;
     }
-    const int na_front = na_pos == 0;
-    if (NAidx >= 0 && NAidx != (na_front ? 0 : nlen-1)) {
-      if (na_front) {
-        memmove(pvalSorted+1, pvalSorted, NAidx*sizeof(SEXP));
-        pvalSorted[0] = NA_STRING;
-      } else {
-        memmove(pvalSorted+NAidx, pvalSorted+NAidx+1, (nlen - (NAidx + 1))*sizeof(SEXP));
-        pvalSorted[nlen-1] = NA_STRING;
-      }
-    }
-    if (na_pos == NA_LOGICAL) {
-      int ct = 0;
-      for (int i = nlen-1; i >= 0; --i) {
-        if (pvalSorted[i] == NA_STRING) {
-          ct++;
-        } else {
-          break;
+    if (nna > 0) {
+      if (na_pos == 0) {
+        int w = nlen - 1;
+        for (int i = nlen - 1; i >= 0; --i) {
+          if (pvalSorted[i] != NA_STRING) pvalSorted[w--] = pvalSorted[i];
         }
+        for (int i = 0; i <= w; ++i) pvalSorted[i] = NA_STRING;
+      } else {
+        int w = 0;
+        for (int i = 0; i < nlen; ++i) {
+          if (pvalSorted[i] != NA_STRING) pvalSorted[w++] = pvalSorted[i];
+        }
+        for (int i = w; i < nlen; ++i) pvalSorted[i] = NA_STRING;
       }
-      if (ct > 0) {
-        REPROTECT(valSorted = Rf_xlengthgets(valSorted, nlen-ct), ipx);
-      }
+    }
+    if (na_pos == NA_LOGICAL && nna > 0) {
+      REPROTECT(valSorted = Rf_xlengthgets(valSorted, nlen - nna), ipx);
     }
     /* The deduplicating path copies most attributes; do the same whenever
        there were duplicates, while the all-unique path returns a bare vector. */

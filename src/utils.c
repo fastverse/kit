@@ -347,6 +347,17 @@ SEXP countNAR(SEXP x) {
   return cnt > INT_MAX ? ScalarReal((double)cnt) : ScalarInteger((int)cnt);
 }
 
+static bool kit_auto_rownames(SEXP rn) {
+  if (rn == R_NilValue) return true;
+  if (UTYPEOF(rn) != INTSXP) return false;
+  if (ALTREP(rn)) return true;
+  const R_xlen_t nrn = XLENGTH(rn);
+  for (R_xlen_t j = 0; j < nrn; ++j) {
+    if (INTEGER_ELT(rn, j) != j + 1) return false;
+  }
+  return true;
+}
+
 SEXP subSetRowDataFrame(SEXP df, SEXP rws) {
   const SEXP *restrict pdf = SEXPPTR_RO(df);
   const int *restrict prws = INTEGER(rws);
@@ -355,9 +366,25 @@ SEXP subSetRowDataFrame(SEXP df, SEXP rws) {
   SEXP dfo = PROTECT(allocVector(VECSXP, len_df));
   DUPLICATE_ATTRIB(dfo, df);
   setAttrib(dfo, R_NamesSymbol, PROTECT(getAttrib(df, R_NamesSymbol)));
-  SEXP rownam = PROTECT(allocVector(INTSXP, 2));
-  INTEGER(rownam)[0] = NA_INTEGER;
-  INTEGER(rownam)[1] = -(int)len_rws;
+  const SEXP rn = getAttrib(df, R_RowNamesSymbol);
+  const bool preserve_rn = !kit_auto_rownames(rn);
+  SEXP rownam;
+  if (preserve_rn) {
+    rownam = PROTECT(allocVector(UTYPEOF(rn), len_rws));
+    if (UTYPEOF(rn) == STRSXP) {
+      for (R_xlen_t j = 0; j < len_rws; ++j) {
+        SET_STRING_ELT(rownam, j, STRING_ELT(rn, prws[j]));
+      }
+    } else {
+      const int *restrict prn = INTEGER(rn);
+      int *restrict pout = INTEGER(rownam);
+      for (R_xlen_t j = 0; j < len_rws; ++j) pout[j] = prn[prws[j]];
+    }
+  } else {
+    rownam = PROTECT(allocVector(INTSXP, 2));
+    INTEGER(rownam)[0] = NA_INTEGER;
+    INTEGER(rownam)[1] = -(int)len_rws;
+  }
   setAttrib(dfo, R_RowNamesSymbol, rownam);
   for (R_xlen_t i = 0; i < len_df; ++i) {
     switch(UTYPEOF(pdf[i])) {
@@ -366,7 +393,8 @@ SEXP subSetRowDataFrame(SEXP df, SEXP rws) {
       SEXP TYPECOL = PROTECT(allocVector(LGLSXP, len_rws));
       int *restrict pc = LOGICAL(TYPECOL);
       for (R_xlen_t j = 0; j < len_rws; ++j) {
-        pc[j] = ptmp[prws[j]];
+        const int v = ptmp[prws[j]];
+        pc[j] = kit_lgl_slot(v) > 1 ? NA_LOGICAL : v;
       }
       copyMostAttrib(pdf[i], TYPECOL);
       SET_VECTOR_ELT(dfo, i, TYPECOL);
@@ -436,7 +464,8 @@ SEXP subSetRowMatrix(SEXP mat, SEXP rws) {
     int *restrict pmato = LOGICAL(mato);
     for (int i = 0; i < col_mat; ++i) {
       for (int j = 0; j < len_rws; ++j) {
-        pmato[(R_xlen_t)j + (R_xlen_t)len_rws * i] = pmat[(R_xlen_t)prws[j] + (R_xlen_t)row_mat * i];
+        const int v = pmat[(R_xlen_t)prws[j] + (R_xlen_t)row_mat * i];
+        pmato[(R_xlen_t)j + (R_xlen_t)len_rws * i] = kit_lgl_slot(v) > 1 ? NA_LOGICAL : v;
       }
     }
   } break;
@@ -551,6 +580,10 @@ SEXP addColToDataFrame(SEXP df, SEXP mcol, SEXP coln) {
     INTEGER(rownam)[1] = -(int)len_row;
 	  setAttrib(dfo, R_RowNamesSymbol, rownam);// # nocov end
   }
+  const SEXP drn = getAttrib(df, R_RowNamesSymbol);
+  if (!kit_auto_rownames(drn)) {
+    setAttrib(dfo, R_RowNamesSymbol, drn);
+  }
   UNPROTECT(4);
   return dfo;
 }
@@ -627,12 +660,6 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
       M *= 2;
       K++;
     }
-  } else if (tx == LGLSXP) {
-    if(n >= 1073741824) {
-      error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
-    }
-    M = 4;
-    K = 2;
   } else {
     error("Type %s is not supported.", type2char(tx));
   }
@@ -642,36 +669,6 @@ SEXP countOccurR(SEXP x) { // can be improved for factors
   int *restrict pans_ct = (int*)R_Calloc((size_t) n, int);
   SEXP ans_f = PROTECT(allocVector(VECSXP, 2));
   switch (tx) {
-  case LGLSXP: {
-    const int *restrict px = LOGICAL(x);
-    size_t id = 0;
-    for (int i = 0; i < n; ++i) {
-      id = kit_lgl_slot(px[i]);
-      while (h[id]) {
-        if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
-          pans_ct[h[id]-1]++;
-          goto lbl;
-        }
-        id++; id %= M; // # nocov
-      }
-      h[id] = (int) i + 1;
-      pans_l[i]++;
-      pans_ct[i] = 1;
-      count++;
-      lbl:;
-    }
-    SET_VECTOR_ELT(ans_f, 0, PROTECT(allocVector(tx, count)));
-    SET_VECTOR_ELT(ans_f, 1, PROTECT(allocVector(INTSXP, count)));
-    R_xlen_t ct = 0;
-    int *restrict py = LOGICAL(PTR_ETL(ans_f, 0));
-    int *restrict pw = INTEGER(PTR_ETL(ans_f, 1));
-    for (int i = 0; ct < count; ++i) {
-      if (pans_l[i]) {
-        pw[ct] = pans_ct[i];
-        py[ct++] = kit_lgl_slot(px[i]) == 2 ? NA_LOGICAL : px[i];
-      }
-    }
-  } break;
   case INTSXP: { // think about factor and levels number
     const int *restrict px = INTEGER(x);
     size_t id = 0;

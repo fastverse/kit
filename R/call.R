@@ -57,7 +57,7 @@ fpos        = function(needle, haystack, all=TRUE, overlap=TRUE) {
 }
 funique     = function(x, fromLast = FALSE, checkEnc=FALSE) .Call(CdupR, if (checkEnc) kit_utf8(x) else x, TRUE, fromLast)
 iif         = function(test, yes, no, na=NULL, tprom=FALSE, nThread=getOption("kit.nThread")) .Call(CiifR, test, yes, no, na, tprom, nThread)
-nif         = function(..., default=NULL) .Call(CnifR, default, parent.frame(), as.list(substitute(...())))
+nif         = function(..., default=NULL) .Call(CnifLazyR, substitute(default), parent.frame(), as.list(substitute(...())))
 nswitch     = function(x, ..., default=NULL, nThread=getOption("kit.nThread"), checkEnc = TRUE) .Call(CnswitchR, x, default, nThread, checkEnc, list(...))
 pall        = function(..., na.rm=FALSE) .Call(CpallR, na.rm, if (...length() == 1L && is.list(..1)) ..1 else list(...))
 pallNA      = function(...) { x = if (...length() == 1L && is.list(..1)) unclass(..1) else list(...); .Call(CpcountNAR, x) == length(x) }

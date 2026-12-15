@@ -190,6 +190,7 @@ struct READ_MAPPING {
 #endif
   const char *name_addr;
   const char *name_length;
+  uint64_t token;
   bool verbose;
   bool unlink_names;
   bool cleanup_failed;
@@ -211,6 +212,7 @@ static void initReadMapping(struct READ_MAPPING *state) {
 #endif
   state->name_addr = NULL;
   state->name_length = NULL;
+  state->token = 0;
   state->verbose = false;
   state->unlink_names = false;
   state->cleanup_failed = false;
@@ -255,7 +257,8 @@ static void releaseReadMapping(struct READ_MAPPING *state, bool unlink_names) {
     state->fd_length = -1;
     if (close(fd_length) == -1) state->cleanup_failed = true;
   }
-  if (unlink_names) {
+  if (unlink_names && state->token != 0 &&
+      mappingTokenMatches(state->name_length, state->token)) {
     if (state->name_addr != NULL) {
       if (shm_unlink(state->name_addr) == -1 && errno != ENOENT) {
         state->cleanup_failed = true;
@@ -268,6 +271,9 @@ static void releaseReadMapping(struct READ_MAPPING *state, bool unlink_names) {
       }
       state->name_length = NULL;
     }
+  } else if (unlink_names) {
+    state->name_addr = NULL;
+    state->name_length = NULL;
   }
 #endif
 }
@@ -535,6 +541,7 @@ static SEXP readMappingObject(void *data) {
     Rf_error("* Shared data is being written or is invalid...ERROR");
   }
 #endif
+  state->token = token_before;
   if (state->verbose) Rprintf("* Map view file (length)...OK\n");
 #ifdef WIN32
   size_t len = *(size_t *) state->lpMapLength;

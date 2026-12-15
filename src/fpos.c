@@ -26,6 +26,20 @@
     for (int i = 0; i < lim_x; ++i) { \
       if (i < ti) { continue; } \
       for (int j = 0; j < k; ++j) { if (CMP) goto lbl##TAG; } \
+      if (x == cap) { \
+        size_t ncap = (size_t) cap * 8; \
+        if (ncap > (size_t) capmax / 4) { \
+          int *old = prow; \
+          REPROTECT(ans = allocVector(INTSXP, capmax), Ians); \
+          prow = INTEGER(ans); \
+          memcpy(prow, old, (size_t) x * sizeof(int)); \
+          R_Free(old); \
+          cap = capmax; \
+        } else { \
+          prow = (int*) R_Realloc(prow, ncap, int); \
+          cap = (int) ncap; \
+        } \
+      } \
       prow[x++] = i + 1; \
       if (pall) { break; } \
       if (poverlap) { ti = i + k; } \
@@ -48,6 +62,25 @@
           if (!id) { break; } \
         } \
         if (id) { \
+          if (x == cap) { \
+            size_t ncap = (size_t) cap * 8; \
+            if (ncap > (size_t) sz / 4) { \
+              int *oldr = prow; \
+              int *oldc = pcol; \
+              REPROTECT(ans = allocMatrix(INTSXP, sz, 2), Ians); \
+              prow = INTEGER(ans); \
+              pcol = INTEGER(ans) + sz; \
+              memcpy(prow, oldr, (size_t) x * sizeof(int)); \
+              memcpy(pcol, oldc, (size_t) x * sizeof(int)); \
+              R_Free(oldr); \
+              R_Free(oldc); \
+              cap = sz; \
+            } else { \
+              prow = (int*) R_Realloc(prow, ncap, int); \
+              pcol = (int*) R_Realloc(pcol, ncap, int); \
+              cap = (int) ncap; \
+            } \
+          } \
           prow[x] = j + 1; \
           pcol[x++] = i + 1; \
           if (pall) { goto label; } \
@@ -143,11 +176,13 @@ SEXP fposMatR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   int pos_h = 0, pos_n = 0, x = 0;
   const int pall = !asLogical(all);
   const int poverlap = !asLogical(overlap);
-  const int outcap = pall ? 1 : sz;
-  SEXP col = PROTECT(allocVector(INTSXP, outcap)); nprotect++;
-  SEXP row = PROTECT(allocVector(INTSXP, outcap)); nprotect++;
-  int *restrict pcol = INTEGER(col);
-  int *restrict prow = INTEGER(row);
+  const int capmax = pall ? 1 : sz;
+  int cap = capmax < 16384 ? capmax : 16384;
+  SEXP ans = R_NilValue;
+  PROTECT_INDEX Ians;
+  PROTECT_WITH_INDEX(ans, &Ians);
+  int *restrict prow = (int*) R_Calloc((size_t) cap, int);
+  int *restrict pcol = (int*) R_Calloc((size_t) cap, int);
   switch(thsk) {
   FPOS_MAT_CASE(lgl, LGLSXP, int, LOGICAL(hsk), LOGICAL(ndle), ph[pos_h + q] != pn[pos_n + q])
   FPOS_MAT_CASE(int, INTSXP, int, INTEGER(hsk), INTEGER(ndle), ph[pos_h + q] != pn[pos_n + q])
@@ -157,13 +192,28 @@ SEXP fposMatR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   }
   label:;
   if (x == 0) {
-    UNPROTECT(nprotect);
+    R_Free(prow);
+    R_Free(pcol);
+    UNPROTECT(nprotect + 1);
     return R_NilValue;
   }
-  SEXP ans = PROTECT(allocMatrix(INTSXP, x, 2)); nprotect++;
+  if (ans != R_NilValue) {
+    if (x == sz) {
+      UNPROTECT(nprotect + 1);
+      return ans;
+    }
+    SEXP ans2 = PROTECT(allocMatrix(INTSXP, x, 2)); nprotect++;
+    memcpy(INTEGER(ans2), prow, (unsigned)x*sizeof(int));
+    memcpy(INTEGER(ans2) + x, pcol, (unsigned)x*sizeof(int));
+    UNPROTECT(nprotect + 1);
+    return ans2;
+  }
+  REPROTECT(ans = allocMatrix(INTSXP, x, 2), Ians);
   memcpy(INTEGER(ans), prow, (unsigned)x*sizeof(int));
   memcpy(INTEGER(ans)+x, pcol, (unsigned)x*sizeof(int));
-  UNPROTECT(nprotect);
+  R_Free(prow);
+  R_Free(pcol);
+  UNPROTECT(nprotect + 1);
   return ans;
 }
 
@@ -210,9 +260,12 @@ SEXP fposVectR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   R_xlen_t ti = 0, x = 0;
   const int pall = !asLogical(all);
   const int poverlap = !asLogical(overlap);
-  const R_xlen_t outcap = pall ? 1 : lim_x;
-  SEXP row = PROTECT(allocVector(INTSXP, outcap)); nprotect++;
-  int *restrict prow = INTEGER(row);
+  const int capmax = (int)(pall ? 1 : lim_x);
+  int cap = capmax < 16384 ? capmax : 16384;
+  SEXP ans = R_NilValue;
+  PROTECT_INDEX Ians;
+  PROTECT_WITH_INDEX(ans, &Ians);
+  int *restrict prow = (int*) R_Calloc((size_t) cap, int);
   switch(thsk) {
   FPOS_VEC_CASE(lgl, LGLSXP, int, LOGICAL(hsk), LOGICAL(ndle), ph[i+j] != pn[j])
   FPOS_VEC_CASE(int, INTSXP, int, INTEGER(hsk), INTEGER(ndle), ph[i+j] != pn[j])
@@ -221,11 +274,23 @@ SEXP fposVectR(SEXP ndle, SEXP hsk, SEXP all, SEXP overlap) {
   FPOS_VEC_CASE(str, STRSXP, SEXP, STRING_PTR_RO(hsk), STRING_PTR_RO(ndle), ph[i+j] != pn[j])
   }
   if (x == 0) {
-    UNPROTECT(nprotect);
+    R_Free(prow);
+    UNPROTECT(nprotect + 1);
     return R_NilValue;
   }
-  SEXP ans = PROTECT(allocVector(INTSXP, x)); nprotect++;
-  memcpy(INTEGER(ans), prow, (unsigned)x*sizeof(int));
-  UNPROTECT(nprotect);
+  if (ans != R_NilValue) {
+    if (x == capmax) {
+      UNPROTECT(nprotect + 1);
+      return ans;
+    }
+    SEXP ans2 = PROTECT(allocVector(INTSXP, (int)x)); nprotect++;
+    memcpy(INTEGER(ans2), prow, (size_t)x*sizeof(int));
+    UNPROTECT(nprotect + 1);
+    return ans2;
+  }
+  REPROTECT(ans = allocVector(INTSXP, (int)x), Ians);
+  memcpy(INTEGER(ans), prow, (size_t)x*sizeof(int));
+  R_Free(prow);
+  UNPROTECT(nprotect + 1);
   return ans;
 }

@@ -282,3 +282,23 @@ for (na in list(TRUE, FALSE, NA)) {
 expect_error(.Call(kit:::CcpsortR, c("b", "a"), FALSE, 1L, NA, NULL, TRUE, TRUE),
              pattern = "Argument 'index.return' is not supported.", fixed = TRUE,
              info = "psort-cindex-001")
+
+# --- high-cardinality path must handle multiple NA values -------------------
+local({
+  set.seed(1)
+  x <- c(NA_character_, NA_character_, sprintf("s%07d", 1:300000))
+  for (na_last in list(TRUE, FALSE, NA)) {
+    tag <- if (is.na(na_last)) "rm" else na_last
+    expect_identical(psort(x, na.last = na_last),
+                     sort(x, na.last = na_last, method = "radix"),
+                     info = paste("psort-multi-na", tag))
+    expect_identical(psort(x, decreasing = TRUE, na.last = na_last),
+                     sort(x, decreasing = TRUE, na.last = na_last,
+                          method = "radix"),
+                     info = paste("psort-multi-na-dec", tag))
+  }
+  y <- c(sprintf("a%07d", 1:300000), NA_character_, NA_character_)
+  expect_identical(psort(y, na.last = FALSE),
+                   sort(y, na.last = FALSE, method = "radix"),
+                   info = "psort-multi-na-front")
+})
