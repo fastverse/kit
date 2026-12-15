@@ -786,3 +786,41 @@ expect_error(uniqLen(bad_df_same), pattern = pat_len, fixed = TRUE, info = "audi
 expect_error(uniqLen(bad_df_mixed), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-005")
 expect_error(countOccur(bad_df_mixed), pattern = pat_len, fixed = TRUE, info = "audit-malformed-df-006")
 expect_error(funique(data.frame(x = I(matrix(1:6, 3, 2)))), pattern = "matrix columns are not supported", fixed = TRUE, info = "audit-malformed-df-007")
+
+# --- logical matrix/data.frame: invalid logical codes fold into NA ----------
+local({
+  make_invalid_lgl <- function(v) {
+    con <- rawConnection(raw(0), "wb")
+    writeBin(as.integer(v), con, size = 4)
+    bytes <- rawConnectionValue(con)
+    close(con)
+    con <- rawConnection(bytes, "rb")
+    out <- readBin(con, "logical", length(v), size = 4)
+    close(con)
+    out
+  }
+  bad <- make_invalid_lgl(c(0L, 4L, NA_integer_, 1L, 4L))
+  m_bad <- matrix(bad, ncol = 1L)
+  expect_identical(uniqLen(m_bad), uniqLen(bad),
+                   info = "lgl-matrix-uniqLen")
+  expect_identical(as.vector(fduplicated(m_bad)), fduplicated(bad),
+                   info = "lgl-matrix-fduplicated")
+  expect_identical(as.vector(funique(m_bad)), funique(bad),
+                   info = "lgl-matrix-funique")
+  df_bad <- data.frame(a = bad)
+  expect_identical(uniqLen(df_bad), uniqLen(bad),
+                   info = "lgl-df-uniqLen")
+  expect_identical(fduplicated(df_bad), fduplicated(bad),
+                   info = "lgl-df-fduplicated")
+  expect_identical(funique(df_bad)$a, funique(bad),
+                   info = "lgl-df-funique")
+})
+
+# --- data-frame row names are preserved -------------------------------------
+local({
+  df_rn <- data.frame(x = c(1L, 1L, 2L), row.names = c("a", "b", "c"))
+  expect_identical(row.names(funique(df_rn)), c("a", "c"),
+                   info = "rownames-funique")
+  expect_identical(row.names(countOccur(df_rn)), c("a", "c"),
+                   info = "rownames-countOccur")
+})

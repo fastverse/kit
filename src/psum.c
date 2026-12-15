@@ -157,7 +157,7 @@ SEXP psumR(SEXP na, SEXP args) {
       if (narm) {
         if (final_arg) {
           for (ssize_t j = 0; j < len0; ++j) {
-            pans[j] = ISNAN(pa[j]) ? pans[j] : (pans[j] + pa[j] + 0.0);
+            pans[j] = (ISNAN(pa[j]) ? pans[j] : (pans[j] + pa[j])) + 0.0;
           }
         } else {
           for (ssize_t j = 0; j < len0; ++j) {
@@ -417,7 +417,7 @@ SEXP pallR(SEXP na, SEXP args) {
   const bool narm = asLogical(na);
   int *pans;
   if (narm) {
-    ans = PROTECT(allocVector(LGLSXP, len0));
+    ans = PROTECT(duplicate(args0));
     pans = LOGICAL(ans);
     const int *restrict pargs0 = LOGICAL(args0);
     for (ssize_t j = 0; j < len0; ++j) {
@@ -475,7 +475,7 @@ SEXP panyR(SEXP na, SEXP args) {
   const bool narm = asLogical(na);
   int *pans;
   if (narm && n==1) {
-    ans = PROTECT(allocVector(LGLSXP, len0));
+    ans = PROTECT(duplicate(args0));
     pans = LOGICAL(ans);
     const int *restrict pargs0 = LOGICAL(args0);
     for (ssize_t j = 0; j < len0; ++j) {
@@ -586,6 +586,58 @@ SEXP pmeanR(SEXP na, SEXP args) {
   return ans;
 }
 
+#define PCOUNT_FILL(PANS_TYPE, PANS_SETUP) do { \
+  PANS_TYPE *restrict pans = (PANS_SETUP); \
+  memset(pans, 0, (size_t) len0 * sizeof(*pans)); \
+  switch (anstype) { \
+  case LGLSXP: { \
+    const int px = LOGICAL(x)[0]; \
+    for (int i = 0; i < n; ++i) { \
+      const int *pa = LOGICAL(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (pa[j] == px) pans[j]++; \
+      } \
+    } \
+  } break; \
+  case INTSXP: { \
+    const int px = INTEGER(x)[0]; \
+    for (int i = 0; i < n; ++i) { \
+      const int *pa = INTEGER(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (pa[j] == px) pans[j]++; \
+      } \
+    } \
+  } break; \
+  case REALSXP: { \
+    const double px = REAL(x)[0]; \
+    for (int i = 0; i < n; ++i) { \
+      const double *pa = REAL(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (pa[j] == px) pans[j]++; \
+      } \
+    } \
+  } break; \
+  case CPLXSXP: { \
+    const Rcomplex px = COMPLEX(x)[0]; \
+    for (int i = 0; i < n; ++i) { \
+      const Rcomplex *pa = COMPLEX(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (EQUAL_CPLX(pa[j], px)) pans[j]++; \
+      } \
+    } \
+  } break; \
+  case STRSXP: { \
+    const char* px = RCHAR(x, 0); \
+    for (int i = 0; i < n; ++i) { \
+      const SEXP pa = PTR_ETL(args, i); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (RCHAR(pa, j) == px) pans[j]++; \
+      } \
+    } \
+  } break; \
+  } \
+} while (0)
+
 SEXP pcountR(SEXP x, SEXP args) {
   if (xlength(x) != 1 || isNull(x)) {
     error("Argument 'value' must be non NULL and length 1.");
@@ -651,132 +703,64 @@ SEXP pcountR(SEXP x, SEXP args) {
     }
   }
   UNPROTECT(1 + nprotect);
-  SEXP ans;
+  SEXP ans = PROTECT(allocVector(len0 > INT_MAX ? REALSXP : INTSXP, len0));
   if (len0 > INT_MAX) {
-    ans = PROTECT(allocVector(REALSXP, len0)); // # nocov start
-    double *restrict pans = REAL(ans);
-    memset(pans, 0, (size_t)len0*sizeof(double));
-    switch(anstype) {
-    case LGLSXP: {
-      const int px = LOGICAL(x)[0];
-      for (int i = 0; i < n; ++i) {
-        int *pa = LOGICAL(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (pa[j] == px) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int px = INTEGER(x)[0];
-      for (int i = 0; i < n; ++i) {
-        int *pa = INTEGER(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (pa[j] == px) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double px = REAL(x)[0];
-      for (int i = 0; i < n; ++i) {
-        double *pa = REAL(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (pa[j] == px) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex px = COMPLEX(x)[0];
-      for (int i = 0; i < n; ++i) {
-        Rcomplex *pa = COMPLEX(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (EQUAL_CPLX(pa[j], px)) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const char* px = RCHAR(x, 0);
-      for (int i = 0; i < n; ++i) {
-        const SEXP pa = PTR_ETL(args, i);
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (RCHAR(pa, j) == px) pans[j]++;
-        }
-      }
-    } break;
-    } // # nocov end
+    PCOUNT_FILL(double, REAL(ans));
   } else {
-    ans = PROTECT(allocVector(INTSXP, len0));
-    int *restrict pans = INTEGER(ans);
-    memset(pans, 0, (size_t)len0*sizeof(int));
-    switch(anstype) {
-    case LGLSXP: {
-      const int px = LOGICAL(x)[0];
-      for (int i = 0; i < n; ++i) {
-        int *pa = LOGICAL(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (pa[j] == px) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case INTSXP: {
-      const int px = INTEGER(x)[0];
-      for (int i = 0; i < n; ++i) {
-        int *pa = INTEGER(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (pa[j] == px) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case REALSXP: {
-      const double px = REAL(x)[0];
-      for (int i = 0; i < n; ++i) {
-        double *pa = REAL(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (pa[j] == px) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      const Rcomplex px = COMPLEX(x)[0];
-      for (int i = 0; i < n; ++i) {
-        Rcomplex *pa = COMPLEX(PTR_ETL(args, i));
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (EQUAL_CPLX(pa[j], px)) {
-            pans[j]++;
-          }
-        }
-      }
-    } break;
-    case STRSXP: {
-      const char* px = RCHAR(x, 0);
-      for (int i = 0; i < n; ++i) {
-        const SEXP pa = PTR_ETL(args, i);
-        for (ssize_t j = 0; j < len0; ++j) {
-          if (RCHAR(pa, j) == px) pans[j]++;
-        }
-      }
-    } break;
-    }
+    PCOUNT_FILL(int, INTEGER(ans));
   }
   UNPROTECT(1);
   return ans;
 }
 
+#define PCOUNTNA_FILL(PANS_TYPE, PANS_SETUP) do { \
+  PANS_TYPE *restrict pans = (PANS_SETUP); \
+  memset(pans, 0, (size_t) len0 * sizeof(*pans)); \
+  for (int i = 0; i < n; ++i) { \
+    switch (UTYPEOF(PTR_ETL(args, i))) { \
+    case LGLSXP: { \
+      const int *pa = LOGICAL(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (pa[j] == NA_LOGICAL) pans[j]++; \
+      } \
+    } break; \
+    case INTSXP: { \
+      const int *pa = INTEGER(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (pa[j] == NA_INTEGER) pans[j]++; \
+      } \
+    } break; \
+    case REALSXP: { \
+      const double *pa = REAL(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (ISNAN(pa[j])) pans[j]++; \
+      } \
+    } break; \
+    case CPLXSXP: { \
+      const Rcomplex *pa = COMPLEX(PTR_ETL(args, i)); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (ISNAN_COMPLEX(pa[j])) pans[j]++; \
+      } \
+    } break; \
+    case STRSXP: { \
+      const SEXP pa = PTR_ETL(args, i); \
+      const SEXP *restrict px = STRING_PTR_RO(pa); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (px[j] == NA_STRING) pans[j]++; \
+      } \
+    } break; \
+    case VECSXP: { \
+      const SEXP pa = PTR_ETL(args, i); \
+      const SEXP *restrict px = SEXPPTR_RO(pa); \
+      for (ssize_t j = 0; j < len0; ++j) { \
+        if (xlength(px[j]) == 0) pans[j]++; \
+      } \
+    } break; \
+    } \
+  } \
+} while (0)
+
 SEXP pcountNAR(SEXP args) {
-  
   const int n=length(args);
   if (n < 1) {
     error("Please supply at least 1 argument. (%d argument supplied)", n);
@@ -801,128 +785,17 @@ SEXP pcountNAR(SEXP args) {
               "clear to the readers of your code.", i+1, len1, 1, len0);
     }
   }
-  SEXP ans;
+  SEXP ans = PROTECT(allocVector(len0 > INT_MAX ? REALSXP : INTSXP, len0));
   if (len0 > INT_MAX) {
-    ans = PROTECT(allocVector(REALSXP, len0)); // # nocov start
-    double *restrict pans = REAL(ans);
-    memset(pans, 0, (size_t)len0*sizeof(double));
-    for (int i = 0; i < n; ++i) {
-    switch(UTYPEOF(PTR_ETL(args, i))) {
-    case LGLSXP: {
-      int *pa = LOGICAL(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (pa[j] == NA_LOGICAL) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case INTSXP: {
-      int *pa = INTEGER(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (pa[j] == NA_INTEGER) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case REALSXP: {
-      double *pa = REAL(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (ISNAN(pa[j])) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      Rcomplex *pa = COMPLEX(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (ISNAN_COMPLEX(pa[j])) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP pa = PTR_ETL(args, i);
-      const SEXP *restrict px = STRING_PTR_RO(pa);
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (px[j] == NA_STRING) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP pa = PTR_ETL(args, i);
-      const SEXP *restrict px = SEXPPTR_RO(pa);
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (xlength(px[j]) == 0) {
-          pans[j]++;
-        }
-      }
-    } break;
-    } // # nocov end
-    }
+    PCOUNTNA_FILL(double, REAL(ans));
   } else {
-    ans = PROTECT(allocVector(INTSXP, len0));
-    int *restrict pans = INTEGER(ans);
-    memset(pans, 0, (size_t)len0*sizeof(int));
-    for (int i = 0; i < n; ++i) {
-    switch(UTYPEOF(PTR_ETL(args, i))) {
-    case LGLSXP: {
-      int *pa = LOGICAL(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (pa[j] == NA_LOGICAL) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case INTSXP: {
-      int *pa = INTEGER(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (pa[j] == NA_INTEGER) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case REALSXP: {
-      double *pa = REAL(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (ISNAN(pa[j])) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case CPLXSXP: {
-      Rcomplex *pa = COMPLEX(PTR_ETL(args, i));
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (ISNAN_COMPLEX(pa[j])) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case STRSXP: {
-      const SEXP pa = PTR_ETL(args, i);
-      const SEXP *restrict px = STRING_PTR_RO(pa);
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (px[j] == NA_STRING) {
-          pans[j]++;
-        }
-      }
-    } break;
-    case VECSXP: {
-      const SEXP pa = PTR_ETL(args, i);
-      const SEXP *restrict px = SEXPPTR_RO(pa);
-      for (ssize_t j = 0; j < len0; ++j) {
-        if (xlength(px[j]) == 0) {
-          pans[j]++;
-        }
-      }
-    } break;
-    }
-    }
+    PCOUNTNA_FILL(int, INTEGER(ans));
   }
   UNPROTECT(1);
   return ans;
 }
-
+#undef PCOUNT_FILL
+#undef PCOUNTNA_FILL
 
 SEXP pfirstR(SEXP last, SEXP args) {
   
@@ -1282,6 +1155,8 @@ SEXP prangeR(SEXP na, SEXP args) {
   int nprotect=1;
   SEXP ans = PROTECT(allocVector(REALSXP, len0));
   copyMostAttrib(args0, ans);
+  setAttrib(ans, R_ClassSymbol, R_NilValue);
+  setAttrib(ans, R_LevelsSymbol, R_NilValue);
   kit_copy_names_dim(args0, ans);
   const bool narm = asLogical(na);
   double *restrict pans = REAL(ans);

@@ -265,7 +265,7 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
+              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
                 goto labelml1t; // # nocov
               }
             }
@@ -284,7 +284,7 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
+              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
                 goto labelml1; // # nocov
               }
             }
@@ -305,7 +305,7 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
+              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
                 goto labelml1bt; // # nocov
               }
             }
@@ -325,7 +325,7 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
+              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
                 goto labelml1b; // # nocov
               }
             }

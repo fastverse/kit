@@ -14,6 +14,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"CkitPairMixedEncR",        (DL_FUNC) &kitPairMixedEncR,        -1},
   {"CkitStrsAsciiR",           (DL_FUNC) &kitStrsAsciiR,           -1},
   {"CnifR",                    (DL_FUNC) &nifR,                    -1},
+  {"CnifLazyR",                (DL_FUNC) &nifLazyR,                -1},
   {"CnswitchR",                (DL_FUNC) &nswitchR,                -1},
   {"CompEnabledR",             (DL_FUNC) &ompEnabledR,             -1},
   {"CpanyR",                   (DL_FUNC) &panyR,                   -1},

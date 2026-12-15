@@ -634,3 +634,31 @@ z1 = sample(c(1,2,NA),1e2,TRUE)
 
   expect_identical(pmean(unclass(mtcars)), pmean(mtcars), info="pmean-0011.027")
 
+# --- prange(): result is a plain double, not a Date --------------------------
+local({
+  d1 <- as.Date("2020-01-01")
+  d2 <- as.Date("2020-01-03")
+  expect_identical(prange(d1, d2), 2, info = "prange-date")
+  expect_null(attr(prange(d1, d2), "class"), info = "prange-date-class")
+})
+
+# --- pall()/pany(): one argument with na.rm = TRUE keeps attributes ---------
+local({
+  m <- matrix(c(TRUE, NA, FALSE, TRUE), 2L)
+  expect_identical(dim(pall(m, na.rm = TRUE)), c(2L, 2L),
+                   info = "pall-single-attr-dim")
+  expect_identical(dim(pany(m, na.rm = TRUE)), c(2L, 2L),
+                   info = "pany-single-attr-dim")
+  v <- c(a = TRUE, b = NA)
+  expect_identical(names(pall(v, na.rm = TRUE)), c("a", "b"),
+                   info = "pall-single-attr-names")
+  expect_identical(names(pany(v, na.rm = TRUE)), c("a", "b"),
+                   info = "pany-single-attr-names")
+})
+
+# --- psum(): -0 with na.rm = TRUE and missing trailing arguments -------------
+expect_identical(1 / psum(-0, NA_real_, NA_real_, na.rm = TRUE), Inf,
+                 info = "psum-negzero-na-last")
+expect_identical(1 / psum(-0, NA_real_, NaN, na.rm = TRUE), Inf,
+                 info = "psum-negzero-nan-last")
+

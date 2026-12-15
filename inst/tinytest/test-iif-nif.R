@@ -756,3 +756,37 @@ audit_env$k <- 0L
 audit_flip <- function() { audit_env$k <- audit_env$k + 1L; if (audit_env$k == 1L) 1L else "x" }
 expect_identical(nif(TRUE, audit_flip(), default = 0L), 1L, info = "audit-nif-once-003")
 expect_identical(audit_env$k, 1L, info = "audit-nif-once-004")
+
+# --- iif(): mixing factors and non-factors with tprom = TRUE ----------------
+expect_error(iif(c(TRUE, FALSE), factor("a"), 2L, tprom = TRUE),
+             pattern = "'yes' and 'no' must both be factors or both not be factors when tprom = TRUE.",
+             fixed = TRUE, info = "iif-factor-int-yes")
+expect_error(iif(c(TRUE, FALSE), 2L, factor("a"), tprom = TRUE),
+             pattern = "'yes' and 'no' must both be factors or both not be factors when tprom = TRUE.",
+             fixed = TRUE, info = "iif-factor-int-no")
+expect_error(iif(c(TRUE, FALSE), factor("a"), TRUE, tprom = TRUE),
+             pattern = "'yes' and 'no' must both be factors or both not be factors when tprom = TRUE.",
+             fixed = TRUE, info = "iif-factor-lgl")
+expect_error(iif(c(TRUE, FALSE, NA), factor("a", levels = c("a", "b")),
+                 factor("b", levels = c("a", "b")), na = 3L, tprom = TRUE),
+             pattern = "'na' has factor codes outside the levels of 'yes'.",
+             fixed = TRUE, info = "iif-factor-na")
+
+# --- nif(): first output and default are lazy -------------------------------
+expect_identical(
+  tryCatch(nif(c(FALSE, FALSE), stop("boom"), c(TRUE, TRUE), "ok"),
+           error = function(e) conditionMessage(e)),
+  c("ok", "ok"), info = "nif-lazy-first")
+expect_identical(
+  tryCatch(nif(c(TRUE, TRUE), 1L, default = stop("default boom")),
+           error = function(e) conditionMessage(e)),
+  c(1L, 1L), info = "nif-lazy-default")
+local({
+  e <- new.env()
+  e$n <- 0L
+  got <- nif(c(FALSE, FALSE),
+             { e$n <- e$n + 1L; "bad" },
+             c(TRUE, TRUE), "ok")
+  expect_identical(got, c("ok", "ok"), info = "nif-lazy-first-side")
+  expect_identical(e$n, 0L, info = "nif-lazy-first-side-count")
+})
