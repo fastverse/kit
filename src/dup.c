@@ -50,35 +50,9 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
     error("Argument 'fromLast' must be TRUE or FALSE and length 1.");
   }
   const bool pfromLast = asLogical(fromLast);
-  const bool buniq = asLogical(uniq);
   const SEXP *restrict px = SEXPPTR_RO(x);
   const R_xlen_t len_x = xlength(x);
-  if (len_x == 0) {
-    const R_xlen_t n = kit_data_frame_nrows(x);
-    if (buniq) {
-      if (n == 0) return x;
-      SEXP indx = PROTECT(ScalarInteger(1));
-      SEXP output = PROTECT(subSetRowDataFrame(x, indx));
-      UNPROTECT(2);
-      return output;
-    }
-    SEXP ans = PROTECT(allocVector(LGLSXP, n));
-    int *restrict pans = LOGICAL(ans);
-    /* Every row is the empty tuple. Base R < 4.5 returns logical(0) here;
-       newer base returns i > 0. */
-    for (R_xlen_t i = 0; i < n; ++i) {
-      pans[i] = i > 0;
-    }
-    UNPROTECT(1);
-    return ans;
-  }
   bool allT = true;
-  R_xlen_t len_i = kit_data_frame_nrows(x);
-  if (len_i == 0 && len_x > 0) len_i = xlength(px[0]);
-  if (len_i > INT_MAX || (len_x > 0 && len_i > INT_MAX / len_x)) {
-    error("Length of 'x' is too large. (Long vector not supported yet)");
-  }
-  kit_check_df_columns(x, len_i);
   const SEXPTYPE t0 = UTYPEOF(px[0]);
   for (int i = 1; i < len_x; ++i) {
     if (UTYPEOF(px[i]) != t0) {
@@ -86,38 +60,39 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
       break;
     }
   }
+  const bool buniq = asLogical(uniq);
   if (allT) {
     SEXP output = buniq ? PROTECT(subSetRowDataFrame(x, PROTECT(dupMatrixR(PROTECT(dfToMatrix(x)), uniq, TRUE, fromLast)))) : PROTECT(dupMatrixR(PROTECT(dfToMatrix(x)), uniq, FALSE, fromLast));
     UNPROTECT(buniq ? 3 : 2);
     return output;
   }
+  const R_xlen_t len_i = xlength(px[0]);
   SEXP ans = buniq ? R_NilValue: PROTECT(allocVector(LGLSXP, len_i));
   SEXP mlv = PROTECT(allocMatrix(INTSXP, (int)len_i, (int)len_x));
   for (R_xlen_t i = 0; i < len_x; ++i) {
-    memcpy(INTEGER(mlv)+i*len_i, INTEGER(PROTECT(dupVecIndexOnlyR(px[i]))), (size_t)len_i*sizeof(int));
+    memcpy(INTEGER(mlv)+i*len_i, INTEGER(PROTECT(dupVecIndexOnlyR(px[i]))), (unsigned)len_i*sizeof(int));
   }
   UNPROTECT((int)len_x);
+  const size_t n2 = 2U * (size_t) len_i;
   size_t M = 256;
   int K = 8;
-  size_t Mbase = 256;
-  int Kbase = 8;
-  const size_t n2 = 2U * (size_t) len_i;
-  while (Mbase < n2) {
-    Mbase *= 2;
-    Kbase++;
+  while (M < n2) {
+    M *= 2;
+    K++;
   }
-  kit_rows_presize(mlv, len_i, len_x, &M, &K, Mbase, Kbase);
   R_xlen_t count = 0;
   int *restrict h = (int*) R_Calloc(M, int);
   const int *restrict v = INTEGER(mlv);
-  kit_row_grow_fn grow = kit_grow_rows_int_raw;
-  kit_row_ctx rowctx = {v, len_i, len_x};
   int *restrict pans = buniq ? (int*) R_Calloc(len_i, int) : LOGICAL(ans);
   size_t id = 0;
   if (buniq) {
     if (pfromLast) {
       for (R_xlen_t i = len_i-1; i > -1; --i) {
-        id = kit_hash_rows_int_raw(v, i, len_i, len_x, K);
+        R_xlen_t key = 0;
+        for (R_xlen_t j = 0; j < len_x; ++j) {
+          key ^= HASH(v[i+j*len_i],K)*97*(j+1);
+        }
+        id = HASH(key, K);
         while (h[id]) {
           for (R_xlen_t j = 0; j < len_x; ++j) {
             if (v[h[id]-1+j*len_i] != v[i+j*len_i]) {
@@ -131,12 +106,15 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
         h[id] = (int) i + 1;
         pans[i]++;
         count++;
-        KIT_GROW_ROWS();
         label2t:;
       }
     } else {
       for (R_xlen_t i = 0; i < len_i; ++i) {
-        id = kit_hash_rows_int_raw(v, i, len_i, len_x, K);
+        R_xlen_t key = 0;
+        for (R_xlen_t j = 0; j < len_x; ++j) {
+          key ^= HASH(v[i+j*len_i],K)*97*(j+1);
+        }
+        id = HASH(key, K);
         while (h[id]) {
           for (R_xlen_t j = 0; j < len_x; ++j) {
             if (v[h[id]-1+j*len_i] != v[i+j*len_i]) {
@@ -150,7 +128,6 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
         h[id] = (int) i + 1;
         pans[i]++;
         count++;
-        KIT_GROW_ROWS();
         label2:;
       }
     }
@@ -171,7 +148,11 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
   }
   if (pfromLast) {
     for (R_xlen_t i = len_i-1; i > -1; --i) {
-      id = kit_hash_rows_int_raw(v, i, len_i, len_x, K);
+      R_xlen_t key = 0;
+      for (R_xlen_t j = 0; j < len_x; ++j) {
+        key ^= HASH(v[i+j*len_i],K)*97*(j+1);
+      }
+      id = HASH(key, K);
       while (h[id]) {
         for (R_xlen_t j = 0; j < len_x; ++j) {
           if (v[h[id]-1+j*len_i] != v[i+j*len_i]) {
@@ -186,12 +167,15 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
       h[id] = (int) i + 1;
       pans[i] = 0;
       count++;
-      KIT_GROW_ROWS();
       label2bt:;
     }
   } else {
     for (R_xlen_t i = 0; i < len_i; ++i) {
-      id = kit_hash_rows_int_raw(v, i, len_i, len_x, K);
+      R_xlen_t key = 0;
+      for (R_xlen_t j = 0; j < len_x; ++j) {
+        key ^= HASH(v[i+j*len_i],K)*97*(j+1);
+      }
+      id = HASH(key, K);
       while (h[id]) {
         for (R_xlen_t j = 0; j < len_x; ++j) {
           if (v[h[id]-1+j*len_i] != v[i+j*len_i]) {
@@ -206,7 +190,6 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
       h[id] = (int) i + 1;
       pans[i] = 0;
       count++;
-      KIT_GROW_ROWS();
       label2b:;
     }
   }
@@ -219,7 +202,7 @@ SEXP dupDataFrameR(SEXP x, SEXP uniq, SEXP fromLast) { // move to matrix if poss
  *  Matrix
  */
 
-SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
+SEXP dupMatrixR(SEXP x, SEXP uniq, Rboolean idx, SEXP fromLast) {
   if(!IS_BOOL(fromLast)) {
     error("Argument 'fromLast' must be TRUE or FALSE and length 1.");
   }
@@ -227,45 +210,32 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
   const R_xlen_t len_x = ncols(x);
   const R_xlen_t len_i = nrows(x);
   const bool buniq = asLogical(uniq);
-  if (len_x == 0) {
-    if (buniq) {
-      if (idx) return allocVector(INTSXP, 0);
-      SEXP indx = PROTECT(allocVector(INTSXP, 0));
-      SEXP output = PROTECT(subSetRowMatrix(x, indx));
-      UNPROTECT(2);
-      return output;
-    }
-    return allocVector(LGLSXP, 0);
-  }
   SEXP ans = buniq ? R_NilValue : PROTECT(allocVector(LGLSXP, len_i));
+  const size_t n2 = 2U * (size_t) len_i;
   size_t M = 256;
   int K = 8;
-  size_t Mbase = 256;
-  int Kbase = 8;
-  const size_t n2 = 2U * (size_t) len_i;
-  while (Mbase < n2) {
-    Mbase *= 2;
-    Kbase++;
+  while (M < n2) {
+    M *= 2;
+    K++;
   }
-  kit_rows_presize(x, len_i, len_x, &M, &K, Mbase, Kbase);
   R_xlen_t count = 0;
   int *restrict h = (int*) R_Calloc(M, int);
   int *restrict pans = buniq ? (int*) R_Calloc(len_i, int) : LOGICAL(ans);
   size_t id = 0;
-  kit_row_grow_fn grow = NULL;
-  kit_row_ctx rowctx = {NULL, len_i, len_x};
   switch(UTYPEOF(x)) {
   case LGLSXP : {
     const int *restrict px = LOGICAL(x);
-    rowctx.px = px;
-    grow = kit_grow_rows_lgl;
     if (buniq) {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
+          id = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            id ^= ((unsigned)(j+1) * ((px[i+j*len_i] == NA_LOGICAL) ? 2U : (size_t) px[i+j*len_i]))*97*(j+1);
+          }
+          id = HASH(id, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
+              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
                 goto labelml1t; // # nocov
               }
             }
@@ -276,15 +246,18 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelml2t:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
+          id = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            id ^= ((unsigned)(j+1) * ((px[i+j*len_i] == NA_LOGICAL) ? 2U : (size_t) px[i+j*len_i]))*97*(j+1);
+          }
+          id = HASH(id, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
+              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
                 goto labelml1; // # nocov
               }
             }
@@ -295,17 +268,20 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelml2:;
         }
       }
     } else {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i >-1; --i) {
-          id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
+          id = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            id ^= ((unsigned)(j+1) * ((px[i+j*len_i] == NA_LOGICAL) ? 2U : (size_t) px[i+j*len_i]))*97*(j+1);
+          }
+          id = HASH(id, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
+              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
                 goto labelml1bt; // # nocov
               }
             }
@@ -317,15 +293,18 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelml2bt:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_lgl(px, i, len_i, len_x, K);
+          id = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            id ^= ((unsigned)(j+1) * ((px[i+j*len_i] == NA_LOGICAL) ? 2U : (size_t) px[i+j*len_i]))*97*(j+1);
+          }
+          id = HASH(id, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
-              if (kit_lgl_diff(px[h[id]-1+j*len_i], px[i+j*len_i])) {
+              if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
                 goto labelml1b; // # nocov
               }
             }
@@ -337,7 +316,6 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelml2b:;
         }
       }
@@ -345,12 +323,14 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
   } break;
   case INTSXP : {
     const int *restrict px = INTEGER(x);
-    rowctx.px = px;
-    grow = kit_grow_rows_int;
     if (buniq) {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_int(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((px[i+j*len_i] == NA_INTEGER) ? 0 : px[i+j*len_i]),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -364,12 +344,15 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelmi2t:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_int(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((px[i+j*len_i] == NA_INTEGER) ? 0 : px[i+j*len_i]),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -383,14 +366,17 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelmi2:;
         }
       }
     } else {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_int(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((px[i+j*len_i] == NA_INTEGER) ? 0 : px[i+j*len_i]),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -405,12 +391,15 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelmi2bt:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_int(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((px[i+j*len_i] == NA_INTEGER) ? 0 : px[i+j*len_i]),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -425,7 +414,6 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelmi2b:;
         }
       }
@@ -433,12 +421,17 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
   } break;
   case REALSXP : {
     const double *restrict px = REAL(x);
-    rowctx.px = px;
-    grow = kit_grow_rows_real;
+    union uno tpv;
     if (buniq) {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_real(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tpv.d = px[i+j*len_i];
+            key ^= HASH(tpv.u[0] + tpv.u[1],K)*97*(j+1);
+          }
+          tpv.d = key;
+          id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!REQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -452,12 +445,17 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelmr2t:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_real(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tpv.d = px[i+j*len_i];
+            key ^= HASH(tpv.u[0] + tpv.u[1],K)*97*(j+1);
+          }
+          tpv.d = key;
+          id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!REQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -471,14 +469,19 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelmr2:;
         }
       }
     } else {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_real(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tpv.d = px[i+j*len_i];
+            key ^= HASH(tpv.u[0] + tpv.u[1],K)*97*(j+1);
+          }
+          tpv.d = key;
+          id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!REQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -493,12 +496,17 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelmr2bt:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_real(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tpv.d = px[i+j*len_i];
+            key ^= HASH(tpv.u[0] + tpv.u[1],K)*97*(j+1);
+          }
+          tpv.d = key;
+          id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!REQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -513,7 +521,6 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelmr2b:;
         }
       }
@@ -521,12 +528,28 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
   } break;
   case CPLXSXP : {
     const Rcomplex *restrict px = COMPLEX(x);
-    rowctx.px = px;
-    grow = kit_grow_rows_cplx;
+    unsigned int u;
+    union uno tpv;
+    Rcomplex tmp;
     if (buniq) {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_cplx(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tmp.r = (px[i+j*len_i].r == 0.0) ? 0.0 : px[i+j*len_i].r;
+            tmp.i = (px[i+j*len_i].i == 0.0) ? 0.0 : px[i+j*len_i].i;
+            if (C_IsNA(tmp)) {
+              tmp.r = tmp.i = NA_REAL;
+            } else if (C_IsNaN(tmp)) {
+              tmp.r = tmp.i = R_NaN;
+            }
+            tpv.d = tmp.r;
+            u = tpv.u[0] ^ tpv.u[1];
+            tpv.d = tmp.i;
+            u ^= tpv.u[0] ^ tpv.u[1];
+            key ^= HASH(u, K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!CEQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -540,12 +563,26 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelmc2t:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_cplx(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tmp.r = (px[i+j*len_i].r == 0.0) ? 0.0 : px[i+j*len_i].r;
+            tmp.i = (px[i+j*len_i].i == 0.0) ? 0.0 : px[i+j*len_i].i;
+            if (C_IsNA(tmp)) {
+              tmp.r = tmp.i = NA_REAL;
+            } else if (C_IsNaN(tmp)) {
+              tmp.r = tmp.i = R_NaN;
+            }
+            tpv.d = tmp.r;
+            u = tpv.u[0] ^ tpv.u[1];
+            tpv.d = tmp.i;
+            u ^= tpv.u[0] ^ tpv.u[1];
+            key ^= HASH(u, K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!CEQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -559,14 +596,28 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelmc2:;
         }
       }
     } else {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_cplx(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tmp.r = (px[i+j*len_i].r == 0.0) ? 0.0 : px[i+j*len_i].r;
+            tmp.i = (px[i+j*len_i].i == 0.0) ? 0.0 : px[i+j*len_i].i;
+            if (C_IsNA(tmp)) {
+              tmp.r = tmp.i = NA_REAL;
+            } else if (C_IsNaN(tmp)) {
+              tmp.r = tmp.i = R_NaN;
+            }
+            tpv.d = tmp.r;
+            u = tpv.u[0] ^ tpv.u[1];
+            tpv.d = tmp.i;
+            u ^= tpv.u[0] ^ tpv.u[1];
+            key ^= HASH(u, K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!CEQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -581,12 +632,26 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelmc2bt:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_cplx(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            tmp.r = (px[i+j*len_i].r == 0.0) ? 0.0 : px[i+j*len_i].r;
+            tmp.i = (px[i+j*len_i].i == 0.0) ? 0.0 : px[i+j*len_i].i;
+            if (C_IsNA(tmp)) {
+              tmp.r = tmp.i = NA_REAL;
+            } else if (C_IsNaN(tmp)) {
+              tmp.r = tmp.i = R_NaN;
+            }
+            tpv.d = tmp.r;
+            u = tpv.u[0] ^ tpv.u[1];
+            tpv.d = tmp.i;
+            u ^= tpv.u[0] ^ tpv.u[1];
+            key ^= HASH(u, K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (!CEQUAL(px[h[id]-1+j*len_i], px[i+j*len_i])) {
@@ -601,7 +666,6 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelmc2b:;
         }
       }
@@ -609,12 +673,14 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
   } break;
   case STRSXP : {
     const SEXP *restrict px = STRING_PTR_RO(x);
-    rowctx.px = px;
-    grow = kit_grow_rows_str;
     if (buniq) {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_str(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((intptr_t) px[i+j*len_i] & 0xffffffff),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -628,12 +694,15 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelms2t:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_str(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((intptr_t) px[i+j*len_i] & 0xffffffff),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -647,14 +716,17 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_ROWS();
           labelms2:;
         }
       }
     } else {
       if (pfromLast) {
         for (R_xlen_t i = len_i-1; i > -1; --i) {
-          id = kit_hash_rows_str(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((intptr_t) px[i+j*len_i] & 0xffffffff),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -669,12 +741,15 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelms2bt:;
         }
       } else {
         for (R_xlen_t i = 0; i < len_i; ++i) {
-          id = kit_hash_rows_str(px, i, len_i, len_x, K);
+          R_xlen_t key = 0;
+          for (R_xlen_t j = 0; j < len_x; ++j) {
+            key ^= HASH(((intptr_t) px[i+j*len_i] & 0xffffffff),K)*97*(j+1);
+          }
+          id = HASH(key, K);
           while (h[id]) {
             for (R_xlen_t j = 0; j < len_x; ++j) {
               if (px[h[id]-1+j*len_i] != px[i+j*len_i]) {
@@ -689,7 +764,6 @@ SEXP dupMatrixR(SEXP x, SEXP uniq, bool idx, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_ROWS();
           labelms2b:;
         }
       }
@@ -736,45 +810,43 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
   }
   const bool pfromLast = asLogical(fromLast);
   if (isFactor(x) && buniq) {
-    const R_xlen_t len = XLENGTH(PROTECT(getAttrib(x, R_LevelsSymbol)));
+    const int len = LENGTH(PROTECT(getAttrib(x, R_LevelsSymbol)));
     UNPROTECT(1);
     bool *restrict count = (bool*)R_Calloc(len+1,bool);
     const int *restrict px = INTEGER(x);
-    const R_xlen_t xlen = XLENGTH(x);
-    SEXP ans = PROTECT(allocVector(INTSXP, len+1));
+    const int xlen = LENGTH(x);
+    SEXP ans = PROTECT(allocVector(INTSXP, len));
     copyMostAttrib(x, ans);
     int *restrict pans = INTEGER(ans);
     if (pfromLast) {
-      R_xlen_t j = len;
-      for (R_xlen_t i = xlen-1; i >= 0; --i) {
-        const int cs = ((unsigned)px[i] > (unsigned)len) ? 0 : px[i]; // one unsigned compare; 0, NA and out-of-range codes keep slot 0
-        if (!count[cs]) {
-          pans[j--] = (px[i] < 1 || px[i] > len) ? NA_INTEGER : px[i];
+      int j = len-1;
+      for (int i = xlen-1; i >= 0; --i) {
+        if (!count[px[i]]) {
+          pans[j--] = px[i];
           if (j == -1)
             break;
-          count[cs] = true;
+          count[px[i]] = true;
         }
       }
       if (j != -1) {
-        SEXP ans2 = PROTECT(allocVector(INTSXP, len-j));
+        SEXP ans2 = PROTECT(allocVector(INTSXP, len-j-1));
         copyMostAttrib(x, ans2);
-        memcpy(INTEGER(ans2),pans+j+1,(len-j)*sizeof(int));
+        memcpy(INTEGER(ans2),pans+j+1,(len-j-1)*sizeof(int));
         R_Free(count);
         UNPROTECT(2);
         return ans2;
       }
     } else {
-      R_xlen_t j = 0;
-      for (R_xlen_t i = 0; i < xlen; ++i) {
-        const int cs = ((unsigned)px[i] > (unsigned)len) ? 0 : px[i];
-        if (!count[cs]) {
-          pans[j++] = (px[i] < 1 || px[i] > len) ? NA_INTEGER : px[i];
-          if (j == len+1)
+      int j = 0;
+      for (int i = 0; i < xlen; ++i) {
+        if (!count[px[i]]) {
+          pans[j++] = px[i];
+          if (j == len)
             break;
-          count[cs] = true;
+          count[px[i]] = true;
         }
       }
-      if (j != len+1) {
+      if (j != len) {
         ans = Rf_xlengthgets(ans, j);
         copyMostAttrib(x, ans);
       }
@@ -786,14 +858,14 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
   if (isLogical(x) && buniq) {
     bool *restrict count = (bool*)R_Calloc(3,bool);
     const int *restrict px = LOGICAL(x);
-    const R_xlen_t xlen = XLENGTH(x);
+    const int xlen = LENGTH(x);
     SEXP ans = PROTECT(allocVector(LGLSXP, 3));
     copyMostAttrib(x, ans);
     int *restrict pans = LOGICAL(ans);
     if (pfromLast) {
-      R_xlen_t j = 2;
-      for (R_xlen_t i = xlen-1; i >= 0; --i) {
-        const int cs = (int)kit_lgl_slot(px[i]);
+      int j = 2;
+      for (int i = xlen-1; i >= 0; --i) {
+        const int cs = px[i] == NA_LOGICAL ? 2 : px[i];
         if (!count[cs]) {
           pans[j--] = cs == 2 ? NA_LOGICAL : px[i];
           if (j == -1)
@@ -810,9 +882,9 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
         return ans2;
       }
     } else {
-      R_xlen_t j = 0;
-      for (R_xlen_t i = 0; i < xlen; ++i) {
-        const int cs = (int)kit_lgl_slot(px[i]);
+      int j = 0;
+      for (int i = 0; i < xlen; ++i) {
+        const int cs = px[i] == NA_LOGICAL ? 2 : px[i];
         if (!count[cs]) {
           pans[j++] = cs == 2 ? NA_LOGICAL : px[i];
           if (j == 3)
@@ -831,27 +903,22 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
   }
   const R_xlen_t n = xlength(x);
   const SEXPTYPE tx = UTYPEOF(x);
-  int K = 8;
-  size_t M = 256;
-  size_t Mbase = 256;
-  int Kbase = 8;
+  int K;
+  size_t M;
   if (tx == INTSXP || tx == STRSXP || tx == REALSXP || tx == CPLXSXP ) {
     if(n >= 1073741824) {
       error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
     }
     const size_t n2 = 2U * (size_t) n;
-    while (Mbase < n2) {
-      Mbase *= 2;
-      Kbase++;
+    M = 256;
+    K = 8;
+    while (M < n2) {
+      M *= 2;
+      K++;
     }
   } else if (tx == LGLSXP) {
-    if (n > INT_MAX) {
-      error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
-    }
     M = 4;
     K = 2;
-    Mbase = 4;
-    Kbase = 2;
   } else {
     error("Type %s is not supported.", type2char(tx));
   }
@@ -865,9 +932,9 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     size_t id = 0;
     if (pfromLast) {
       for (int i = n-1; i > -1; --i) {
-        id = kit_lgl_slot(px[i]);
+        id = (px[i] == NA_LOGICAL) ? 2U : (size_t) px[i];
         while (h[id]) {
-          if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
+          if (px[h[id]-1]==px[i]) {
             pans[i]=1;
             goto lbldt;
           }
@@ -880,9 +947,9 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
       }
     } else {
       for (int i = 0; i < n; ++i) {
-        id = kit_lgl_slot(px[i]);
+        id = (px[i] == NA_LOGICAL) ? 2U : (size_t) px[i];
         while (h[id]) {
-          if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
+          if (px[h[id]-1]==px[i]) {
             pans[i]=1;
             goto lbld;
           }
@@ -912,7 +979,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_INT();
           iblt:;
         }
       } else {
@@ -927,7 +993,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_INT();
           ibl:;
         }
       }
@@ -958,7 +1023,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_INT();
           ibldt:;
         }
       } else {
@@ -974,7 +1038,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i] = 0;
           count++;
-          KIT_GROW_INT();
           ibld:;
         }
       }
@@ -988,7 +1051,7 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     if (buniq) {
       if (pfromLast) {
         for (int i = n-1; i > -1; --i) {
-          tpv.u64 = kit_real_bits(px[i]);
+          tpv.d = R_IsNA(px[i]) ? NA_REAL : (R_IsNaN(px[i]) ? R_NaN :px[i]);
           id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             if (REQUAL(px[h[id]-1], px[i])) {
@@ -999,12 +1062,11 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_REAL();
           rblt:;
         }
       } else {
         for (int i = 0; i < n; ++i) {
-          tpv.u64 = kit_real_bits(px[i]);
+          tpv.d = R_IsNA(px[i]) ? NA_REAL : (R_IsNaN(px[i]) ? R_NaN :px[i]);
           id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             if (REQUAL(px[h[id]-1], px[i])) {
@@ -1015,7 +1077,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_REAL();
           rbl:;
         }
       }
@@ -1035,7 +1096,7 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
     } else {
       if (pfromLast) {
         for (int i = n-1; i > -1; --i) {
-          tpv.u64 = kit_real_bits(px[i]);
+          tpv.d = R_IsNA(px[i]) ? NA_REAL : (R_IsNaN(px[i]) ? R_NaN :px[i]);
           id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             if (REQUAL(px[h[id]-1], px[i])) {
@@ -1047,12 +1108,11 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]=0;
           count++;
-          KIT_GROW_REAL();
           rbldt:;
         }
       } else {
         for (int i = 0; i < n; ++i) {
-          tpv.u64 = kit_real_bits(px[i]);
+          tpv.d = R_IsNA(px[i]) ? NA_REAL : (R_IsNaN(px[i]) ? R_NaN :px[i]);
           id = HASH(tpv.u[0] + tpv.u[1], K);
           while (h[id]) {
             if (REQUAL(px[h[id]-1], px[i])) {
@@ -1064,7 +1124,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]=0;
           count++;
-          KIT_GROW_REAL();
           rbld:;
         }
       }
@@ -1101,7 +1160,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_CPLX();
           cblt:;
         }
       } else {
@@ -1127,7 +1185,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_CPLX();
           cbl:;
         }
       }
@@ -1169,7 +1226,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]=0;
           count++;
-          KIT_GROW_CPLX();
           cbldt:;
         }
       } else {
@@ -1196,7 +1252,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]=0;
           count++;
-          KIT_GROW_CPLX();
           cbld:;
         }
       }
@@ -1219,7 +1274,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_STR();
           sblt:;
         }
       } else {
@@ -1234,7 +1288,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]++;
           count++;
-          KIT_GROW_STR();
           sbl:;
         }
       }
@@ -1264,7 +1317,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]=0;
           count++;
-          KIT_GROW_STR();
           sbldt:;
         }
       } else {
@@ -1280,7 +1332,6 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
           h[id] = (int) i + 1;
           pans[i]=0;
           count++;
-          KIT_GROW_STR();
           sbld:;
         }
       }
@@ -1299,32 +1350,25 @@ SEXP dupVecR(SEXP x, SEXP uniq, SEXP fromLast) {
 SEXP dupVecIndexOnlyR(SEXP x) {
   const R_xlen_t n = xlength(x);
   const SEXPTYPE tx = UTYPEOF(x);
-  int K = 8;
-  size_t M = 256;
-  size_t Mbase = 256;
-  int Kbase = 8;
+  int K;
+  size_t M;
   if (tx == INTSXP || tx == STRSXP || tx == REALSXP || tx == CPLXSXP ) {
     if(n >= 1073741824) {
       error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
     }
     const size_t n2 = 2U * (size_t) n;
-    while (Mbase < n2) {
-      Mbase *= 2;
-      Kbase++;
+    M = 256;
+    K = 8;
+    while (M < n2) {
+      M *= 2;
+      K++;
     }
   } else if (tx == LGLSXP) {
-    if (n > INT_MAX) {
-      error("Length of 'x' is too large. (Long vector not supported yet)"); // # nocov
-    }
     M = 4;
     K = 2;
-    Mbase = 4;
-    Kbase = 2;
   } else {
     error("Type %s is not supported.", type2char(tx)); // # nocov
   }
-  kit_rows_presize(x, n, 1, &M, &K, Mbase, Kbase);
-  size_t count = 0;
   int *restrict h = (int*)R_Calloc(M, int);
   SEXP ans_i = PROTECT(allocVector(INTSXP, n));
   int *restrict pans_i = INTEGER(ans_i);
@@ -1333,9 +1377,9 @@ SEXP dupVecIndexOnlyR(SEXP x) {
     const int *restrict px = LOGICAL(x);
     size_t id = 0;
     for (int i = 0; i < n; ++i) {
-      id = kit_lgl_slot(px[i]);
+      id = (px[i] == NA_LOGICAL) ? 2U : (size_t) px[i];
       while (h[id]) {
-        if (px[h[id]-1] == px[i] || kit_lgl_slot(px[h[id]-1]) == id) {
+        if (px[h[id]-1]==px[i]) {
           pans_i[i] = h[id];
           goto lbl;
         }
@@ -1359,9 +1403,7 @@ SEXP dupVecIndexOnlyR(SEXP x) {
         id++; id %= M; // # nocov
       }
       h[id] = (int) i + 1;
-      pans_i[i] = (int) i + 1;
-      count++;
-      KIT_GROW_INT();
+      pans_i[i] = h[id];
       ibl:;
     }
   } break;
@@ -1370,7 +1412,7 @@ SEXP dupVecIndexOnlyR(SEXP x) {
     size_t id = 0;
     union uno tpv;
     for (int i = 0; i < n; ++i) {
-      tpv.u64 = kit_real_bits(px[i]);
+      tpv.d = R_IsNA(px[i]) ? NA_REAL : (R_IsNaN(px[i]) ? R_NaN :px[i]);
       id = HASH(tpv.u[0] + tpv.u[1], K);
       while (h[id]) {
         if (REQUAL(px[h[id]-1], px[i])) {
@@ -1380,9 +1422,7 @@ SEXP dupVecIndexOnlyR(SEXP x) {
         id++; id %= M;
       }
       h[id] = (int) i + 1;
-      pans_i[i] = (int) i + 1;
-      count++;
-      KIT_GROW_REAL();
+      pans_i[i] = h[id];
       rbl:;
     }
   } break;
@@ -1413,9 +1453,7 @@ SEXP dupVecIndexOnlyR(SEXP x) {
         id++; id %= M; // # nocov
       }
       h[id] = (int) i + 1;
-      pans_i[i] = (int) i + 1;
-      count++;
-      KIT_GROW_CPLX();
+      pans_i[i] = h[id];
       cbl:;
     }
   } break;
@@ -1432,9 +1470,7 @@ SEXP dupVecIndexOnlyR(SEXP x) {
         id++; id %= M; // # nocov
       }
       h[id] = (int) i + 1;
-      pans_i[i] = (int) i + 1;
-      count++;
-      KIT_GROW_STR();
+      pans_i[i] = h[id];
       sbl:;
     }
   } break;
