@@ -15,7 +15,7 @@ nif(..., default=NULL)
   Vector with the same length as the logical conditions (\code{when}) in \code{...}, filled with the corresponding values (\code{value}) from \code{...}, or eventually \code{default}. Attributes of output values \code{value1, value2, ...valueN} in \code{...} are preserved.
 }
 \details{
-  Unlike \code{data.table::fcase}, the \code{default} argument is set to \code{NULL}. In addition, \code{nif} can be called by other packages at C level. Note that at C level, the function has an additional argument \code{SEXP md} which is either \code{TRUE} for lazy evaluation or \code{FALSE} for non lazy evaluation. This argument is not exposed to R users and is more for C users.
+  Unlike \code{data.table::fcase}, the \code{default} argument is set to \code{NULL}. In addition, \code{nif} can be called by other packages at C level.
 }
 \seealso{
   \code{\link{iif}}

@@ -2,20 +2,39 @@
 \alias{charToFact}
 \title{Convert Character Vector to Factor}
 \description{
-  Similar to \code{base::as.factor} but much faster and only for converting character vector to factor.
+  Similar to \code{base::as.factor}, but much faster and only for converting
+  a character vector to a factor.
 }
 \usage{
 charToFact(x, decreasing=FALSE, addNA=TRUE,
-           nThread=getOption("kit.nThread"))
+           nThread=getOption("kit.nThread"), checkEnc=FALSE)
 }
 \arguments{
-  \item{x}{ A vector of type character}
-  \item{decreasing}{ A boolean. Whether to order levels in decreasing order or not. Default is \code{FALSE}.}
-  \item{addNA}{ A boolean. Whether to include \code{NA} in levels of the output or not. Default is \code{TRUE}.}
-  \item{nThread}{ Number of thread to use.}
+  \item{x}{A character vector.}
+  \item{decreasing}{Logical. If \code{TRUE}, order levels in decreasing order.
+  Default is \code{FALSE}.}
+  \item{addNA}{Logical. If \code{TRUE} (default), keep an \code{NA} present
+  in \code{x} as a level of the output. If \code{x} has no \code{NA}, no
+  \code{NA} level is added.}
+  \item{nThread}{Integer. Number of threads to use. Default is
+  \code{getOption("kit.nThread")}.}
+  \item{checkEnc}{Logical. If \code{FALSE} (default), strings are compared
+  by their internal representation; this is the fast path and assumes one
+  encoding. Set \code{TRUE} to treat the same text stored as latin1 and
+  UTF-8 as equal, at the cost of one linear encoding scan.}
+}
+\details{
+  Levels are sorted in the session locale. For non-ASCII text, the level order
+  can therefore differ between operating systems and locales. If you need a
+  fixed order, set the levels yourself with \code{factor(x, levels = ...)}.
+
+  With \code{addNA = TRUE} (default), an \code{NA} present in \code{x} is
+  kept as a level, unlike \code{as.factor()}, which drops \code{NA} levels.
+  If \code{x} has no \code{NA}, the result has no \code{NA} level; this makes
+  \code{charToFact(x)} identical to \code{as.factor(x)} for that case.
 }
 \value{
-  The character vector input as a factor. Please note that, unlike \code{as.factor}, \code{NA} levels are preserved by default, however this can be changed by setting argument \code{addNA} to \code{FALSE}.
+  A factor with the same length as \code{x}.
 }
 \examples{
 x = c("b","A","B","a","\xe4","a")
