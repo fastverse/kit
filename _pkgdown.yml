@@ -44,12 +44,8 @@ navbar:
 
 
 reference:
-- title: "Overview"
-  desc: "Package overview, threading, platform support and encodings."
-- contents:
-  - kit-package
-- title: "Row-wise Statistical Functions"
-  desc: "Vector-valued (statistical) functions that combine several vectors passed as arguments, or a single list of vectors/data frame, element by element."
+- title: "Parallel Statistical Functions"
+  desc: "Vector-valued (statistical) functions operating in parallel over vectors passed as arguments, or a single list of vectors/data frame."
 - contents:
   - parallel-funs
 - title: "Vectorised and Nested Switches"
