@@ -1,58 +1,40 @@
 # Convert Character Vector to Factor
 
-Similar to [`base::as.factor`](https://rdrr.io/r/base/factor.html), but
-much faster and only for converting a character vector to a factor.
+Similar to [`base::as.factor`](https://rdrr.io/r/base/factor.html) but
+much faster and only for converting character vector to factor.
 
 ## Usage
 
 ``` r
 charToFact(x, decreasing=FALSE, addNA=TRUE,
-           nThread=getOption("kit.nThread"), checkEnc=FALSE)
+           nThread=getOption("kit.nThread"))
 ```
 
 ## Arguments
 
 - x:
 
-  A character vector.
+  A vector of type character
 
 - decreasing:
 
-  Logical. If `TRUE`, order levels in decreasing order. Default is
-  `FALSE`.
+  A boolean. Whether to order levels in decreasing order or not. Default
+  is `FALSE`.
 
 - addNA:
 
-  Logical. If `TRUE` (default), keep an `NA` present in `x` as a level
-  of the output. If `x` has no `NA`, no `NA` level is added.
+  A boolean. Whether to include `NA` in levels of the output or not.
+  Default is `TRUE`.
 
 - nThread:
 
-  Integer. Number of threads to use. Default is
-  `getOption("kit.nThread")`.
-
-- checkEnc:
-
-  Logical. If `FALSE` (default), strings are compared by their internal
-  representation; this is the fast path and assumes one encoding. Set
-  `TRUE` to treat the same text stored as latin1 and UTF-8 as equal, at
-  the cost of one linear encoding scan.
-
-## Details
-
-Levels are sorted in the session locale. For non-ASCII text, the level
-order can therefore differ between operating systems and locales. If you
-need a fixed order, set the levels yourself with
-`factor(x, levels = ...)`.
-
-With `addNA = TRUE` (default), an `NA` present in `x` is kept as a
-level, unlike [`as.factor()`](https://rdrr.io/r/base/factor.html), which
-drops `NA` levels. If `x` has no `NA`, the result has no `NA` level;
-this makes `charToFact(x)` identical to `as.factor(x)` for that case.
+  Number of thread to use.
 
 ## Value
 
-A factor with the same length as `x`.
+The character vector input as a factor. Please note that, unlike
+`as.factor`, `NA` levels are preserved by default, however this can be
+changed by setting argument `addNA` to `FALSE`.
 
 ## Examples
 

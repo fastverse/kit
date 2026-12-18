@@ -1,18 +1,9 @@
 # Package index
 
-## Overview
+## Parallel Statistical Functions
 
-Package overview, threading, platform support and encodings.
-
-- [`kit-package`](https://fastverse.org/kit/reference/kit-package.md)
-  [`kit`](https://fastverse.org/kit/reference/kit-package.md) : kit:
-  Fast Data Manipulation Functions in C
-
-## Row-wise Statistical Functions
-
-Vector-valued (statistical) functions that combine several vectors
-passed as arguments, or a single list of vectors/data frame, element by
-element.
+Vector-valued (statistical) functions operating in parallel over vectors
+passed as arguments, or a single list of vectors/data frame.
 
 - [`psum()`](https://fastverse.org/kit/reference/psum.md)
   [`pprod()`](https://fastverse.org/kit/reference/psum.md)

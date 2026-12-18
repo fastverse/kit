@@ -7,7 +7,7 @@ Simple functions to count the number of times an element occurs.
 ``` r
 count(x, value)
 countNA(x)
-countOccur(x, checkEnc = FALSE)
+countOccur(x)
 ```
 
 ## Arguments
@@ -20,14 +20,7 @@ countOccur(x, checkEnc = FALSE)
 - value:
 
   An element to look for. Must be non `NULL`, of length 1 and same type
-  as `x`. Missing values are not counted; use `countNA()` for that.
-
-- checkEnc:
-
-  Logical for `countOccur`. If `FALSE` (default), strings are compared
-  by their internal representation; this is the fast path and assumes
-  one encoding. Set `TRUE` to treat the same text stored as latin1 and
-  UTF-8 as equal, at the cost of one linear encoding scan.
+  as `x`.
 
 ## Value
 

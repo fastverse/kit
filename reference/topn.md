@@ -1,16 +1,13 @@
 # Top N values index
 
-`topn` returns the indices (or values) of the `n` largest or smallest
-values in a vector. This extends
-[`which.max`](https://rdrr.io/r/base/which.min.html) and
-[`which.min`](https://rdrr.io/r/base/which.min.html), which return only
-the first such index.
+`topn` is used to get the indices of the few values of an input. This is
+an extension of
+[`which.max`](https://rdrr.io/r/base/which.min.html)/[`which.min`](https://rdrr.io/r/base/which.min.html)
+which provide *only* the first such index.
 
-The resulting order is the same as
-`order(vec, decreasing = decreasing, na.last = TRUE)[1:n]` when `hasna`
-is `TRUE` or `vec` has no missing values, but `topn()` avoids sorting
-the whole input. It is therefore much faster when `n` is small relative
-to the input size.
+The output is the same as `order(vec)[1:n]`, but internally optimized
+not to sort the irrelevant elements of the input (and therefore much
+faster, for small `n` relative to input size).
 
 ## Usage
 
@@ -22,74 +19,37 @@ topn(vec, n=6L, decreasing=TRUE, hasna=TRUE, index=TRUE)
 
 - vec:
 
-  A numeric or integer vector. Other types are not supported yet.
+  A numeric vector of type numeric or integer. Other types are not
+  supported yet.
 
 - n:
 
-  A positive integer greater than or equal to 1.
+  A positive integer value greater or equal to 1.
 
 - decreasing:
 
-  Logical. If `TRUE` (default), sort from largest to smallest. This is
-  the same as `decreasing` in
-  [`base::order`](https://rdrr.io/r/base/order.html), whose default is
-  `FALSE`.
+  A logical value (default `TRUE`) to indicate whether to sort `vec` in
+  decreasing or increasing order. Equivalent to argument `decreasing` in
+  function [`base::order`](https://rdrr.io/r/base/order.html). Please
+  note that unlike `topn` default value in
+  [`base::order`](https://rdrr.io/r/base/order.html) is `FALSE`.
 
 - hasna:
 
-  Logical. Whether `vec` contains `NA` values. Default is `TRUE`.
+  A logical value (default `TRUE`) to indicate whether `vec` contains
+  `NA` values.
 
 - index:
 
-  Logical. If `TRUE` (default), return indices. If `FALSE`, return
-  values.
-
-## Details
-
-For small `n`, `topn()` uses memory proportional to `n`: selection keeps
-a bounded heap of the `n` best elements. It falls back to
-[`base::order()`](https://rdrr.io/r/base/order.html) when `n > 1500` and
-`hasna = TRUE`, or when `n > 2000` and `hasna = FALSE`, and also when
-the heap has to replace too often, for example when `vec` is already
-sorted in the opposite direction. The fallback allocates a full-length
-index: about 4 bytes per element. This can use much more memory than the
-fast path.
-
-For inputs longer than `.Machine$integer.max`, `topn()` keeps a heap of
-at most `n` entries instead, so memory stays proportional to `n` (about
-24 bytes per entry plus 8 bytes per returned index). Unlike
-[`base::order()`](https://rdrr.io/r/base/order.html),
-`decreasing = TRUE` works for these inputs. For `n` above roughly three
-quarters of the input length this heap can use more memory than a
-full-length [`order()`](https://rdrr.io/r/base/order.html) index, and
-[`order()`](https://rdrr.io/r/base/order.html) is faster for
-`decreasing = FALSE`.
-
-For classed numeric vectors,
-[`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) is applied once before
-selection, so their order matches
-[`order()`](https://rdrr.io/r/base/order.html)/[`xtfrm()`](https://rdrr.io/r/base/xtfrm.html).
-This also applies to long inputs; a classed long vector whose
-[`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) result is not integer or
-double errors. An [`xtfrm()`](https://rdrr.io/r/base/xtfrm.html) result
-whose length differs from `vec` errors.
+  A logical value (default `TRUE`) to indicate whether indexes or values
+  of `vec`.
 
 ## Value
 
-If `index = TRUE`, an integer vector of the indices of the `n` largest
-(or smallest) values in `vec`. If `index = FALSE`, the values
-themselves. For inputs longer than `.Machine$integer.max`, the indices
-are returned as a double vector.
-
-Ties keep their input order. With `hasna = TRUE` (default), missing
-values are placed last, in input order. `hasna = FALSE` asserts that
-`vec` has no missing values: it is not checked, and for unclassed
-vectors `NA` is then compared as an ordinary value. For inputs longer
-than `.Machine$integer.max`, missing values are always placed last,
-whatever the value of `hasna`. For inputs no longer than
-`.Machine$integer.max`, the resulting order matches
-`order(vec, decreasing = decreasing, method = "radix", na.last = TRUE)[1:n]`
-when `vec` has no missing values or `hasna = TRUE`.
+`integer` vector of indices of the most extreme (according to
+`decreasing`) `n` values in vector `vec`. Please note that for large
+value of `n`, i.e. 1500 or 2000 (depending on the value of `hasna`),
+`topn` will default to base R function `order`.
 
 ## Author
 
